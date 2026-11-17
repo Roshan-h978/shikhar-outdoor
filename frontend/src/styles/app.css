@@ -380,7 +380,7 @@ main { min-height: 60vh; }
 .pill--bad { color: var(--danger); }
 
 /* ---------- footer ---------- */
-.ftr { background: var(--dark); padding: 56px 0 28px; color: var(--muted); font-size: var(--t-sm); }
+.ftr { background: var(--dark); padding: 56px 0 96px; /* bottom room so the floating help button never covers the last links */ color: var(--muted); font-size: var(--t-sm); }
 .ftr__inner { display: flex; justify-content: space-between; align-items: flex-start; gap: 32px; flex-wrap: wrap; }
 .ftr__logo { display: block; width: 120px; color: var(--ink); margin-bottom: 12px; }
 .ftr__brand p { margin: 0; }
@@ -490,3 +490,8 @@ main { min-height: 60vh; }
 @media (max-width: 600px) {
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 12px; }
 }
+
+/* Quieter outline button, and a red one for actions that remove or switch things off. */
+.btn--line { background: transparent; border-color: var(--line); color: var(--ink); }
+.btn--line:hover { border-color: #fff; }
+.btn--danger { background: var(--danger); border-color: var(--danger); color: var(--dark); }

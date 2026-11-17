@@ -991,3 +991,35 @@ Notes:
 | Pictures vanish after deploying | The host doesn't keep uploaded files | Set up R2 or another permanent store |
 | WhatsApp button is missing | No number is set | Set `BRAND.whatsapp` in `catalog.js` |
 | New customer messages aren't appearing | The dashboard tab is hidden, or the backend is stopped | Bring the tab to the front; it checks every 10 seconds while visible |
+
+---
+
+## Admin two-step sign-in
+
+Every admin signs in with Google or a password **and** a 6-digit code from an authenticator app
+(Google Authenticator, Microsoft Authenticator or Authy). It is required in production
+(`REQUIRE_ADMIN_MFA`, on by default when `DEBUG` is off).
+
+- **First time:** sign in, and the admin panel shows the setup screen. Scan the QR code, type the code,
+  then download the 8 recovery codes and keep them somewhere safe.
+- **Lost phone:** on the sign-in code screen choose "Use a recovery code". Each works once.
+  Then go to Admin › Security › "Turn off or move to a new phone" and set up the new phone.
+- **Lost phone and recovery codes:** from your computer, with the live database address in `DATABASE_URL`, run
+  `python manage.py reset_mfa you@example.com`. As a last resort set `REQUIRE_ADMIN_MFA=False` on Render,
+  sign in, set it up again, then remove the setting.
+- The Django admin page asks for the same code.
+
+## Backing up the live database to your own PostgreSQL
+
+One time (asks for your PostgreSQL `postgres` password):
+
+    cd backend
+    powershell -ExecutionPolicy Bypass -File scripts\backup-live-db.ps1 -Setup
+
+Each backup: on render.com open **shikhar-db** and click **Copy** next to *External Database URL*, then run
+
+    powershell -ExecutionPolicy Bypass -File scripts\backup-live-db.ps1
+
+It saves `backend\backups\live-<date>.dump` (the 10 newest are kept) and restores it into the local
+database `shikhar_live_backup`. Your development database is never touched. The backups contain
+customer data and password hashes, so the folder is excluded from Git: keep it private.

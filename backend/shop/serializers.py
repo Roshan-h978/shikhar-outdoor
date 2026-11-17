@@ -20,6 +20,8 @@ from .security import (
 
 
 class UserSerializer(serializers.ModelSerializer):
+    mfa_enabled = serializers.BooleanField(read_only=True)
+    mfa_required = serializers.SerializerMethodField()
 
     class Meta:
         model = CustomUser
@@ -33,8 +35,14 @@ class UserSerializer(serializers.ModelSerializer):
             "is_staff",
             "is_superuser",
             "date_joined",
+            "mfa_enabled",
+            "mfa_required",
         )
         read_only_fields = ("date_joined",)
+
+    def get_mfa_required(self, obj):
+        from .mfa import mfa_required_for
+        return mfa_required_for(obj)
 
 
 class BlogPostSerializer(serializers.ModelSerializer):

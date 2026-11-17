@@ -37,3 +37,7 @@ secrets.*
 backend/.venv/
 backend/venv/
 frontend/dist/
+
+# Database backups hold customer data and password hashes: never commit them
+backend/backups/
+*.dump

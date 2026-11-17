@@ -29,7 +29,9 @@ from django.utils.text import slugify
 from decimal import Decimal, InvalidOperation
 
 from .audit import audit
-from .permissions import IsShopAdmin, ReadOnlyOrShopAdmin, is_shop_admin
+from .permissions import IsShopAdmin, ReadOnlyOrShopAdmin, is_shop_admin, is_verified_admin, session_passed_mfa
+from . import mfa
+from .mfa import tokens as mfa_tokens
 from .security import AccountLocked, clean_image, revoke_all_tokens
 
 from .models import (
@@ -106,8 +108,8 @@ def serve_media(request, name):
     return response
 
 
-def tokens_for(user):
-    refresh = RefreshToken.for_user(user)
+def tokens_for(user, mfa=False):
+    refresh = mfa_tokens(user, mfa)
     return {"refresh": str(refresh), "access": str(refresh.access_token), "user": UserSerializer(user).data}
 
 
@@ -216,6 +218,9 @@ class LoginView(APIView):
             audit(request, "auth.login", success=False, identifier=identifier, reason="invalid")
             raise
         user = serializer.validated_data["user"]
+        if user.mfa_enabled:
+            audit(request, "auth.login", user=user, target=f"user:{user.pk}", step="password_ok_code_needed")
+            return Response({"mfa_required": True, "mfa_token": mfa.challenge_for(user, "password")})
         update_last_login(None, user)
         audit(request, "auth.login", user=user, target=f"user:{user.pk}")
         return Response(tokens_for(user))
@@ -312,6 +317,9 @@ class GoogleLoginView(APIView):
                 user.save(update_fields=["password", "email_verified"])
                 revoke_all_tokens(user)
 
+        if user.mfa_enabled:
+            audit(request, "auth.google_login", user=user, target=f"user:{user.pk}", step="google_ok_code_needed")
+            return Response({"mfa_required": True, "mfa_token": mfa.challenge_for(user, "google")})
         update_last_login(None, user)
         audit(request, "auth.google_login", user=user, target=f"user:{user.pk}")
         return Response(tokens_for(user))
@@ -380,7 +388,7 @@ class ChangePasswordView(APIView):
             revoke_all_tokens(request.user)
         audit(request, "account.password_change", target=f"user:{request.user.pk}")
         # Every old token is now dead, including this device's, so hand it fresh ones.
-        return Response({"detail": "Password updated successfully.", **tokens_for(request.user)})
+        return Response({"detail": "Password updated successfully.", **tokens_for(request.user, mfa=session_passed_mfa(request))})
 
 
 class UserListView(generics.ListAPIView):
@@ -874,7 +882,7 @@ class BlogListView(APIView):
 
     def get(self, request):
         posts = BlogPost.objects.all()
-        if not (request.query_params.get("all") and is_shop_admin(request.user)):
+        if not (request.query_params.get("all") and is_verified_admin(request)):
             posts = posts.filter(published=True)
         return Response(BlogPostSerializer(posts[:BLOG_LIST_CAP], many=True, context={"request": request}).data)
 
@@ -895,7 +903,7 @@ class BlogDetailView(APIView):
 
     def find(self, request, slug):
         post = BlogPost.objects.filter(slug=slug).first()
-        return post if post and (post.published or is_shop_admin(request.user)) else None
+        return post if post and (post.published or is_verified_admin(request)) else None
 
     def get(self, request, slug):
         post = self.find(request, slug)
@@ -1273,3 +1281,123 @@ class SubSectionDetailView(_NamedDetailView):
 
     def siblings(self, obj):
         return SubSection.objects.filter(section=obj.section).exclude(pk=obj.pk)
+
+
+
+# ---- two-step sign-in (authenticator app) ----
+
+def mfa_status(user):
+    return {
+        "enabled": user.mfa_enabled,
+        "required": mfa.mfa_required_for(user),
+        "recovery_codes_left": len(user.recovery_codes) if user.mfa_enabled else 0,
+    }
+
+
+class MfaVerifyView(APIView):
+    """Second sign-in step: the challenge from /login/ or /google-login/ plus a code."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_scope = "mfa"
+
+    def post(self, request):
+        data = body_of(request)
+        user, method = mfa.user_from_challenge(data.get("mfa_token"))
+        if user is None:
+            return error_response("This sign-in has expired. Start again.", 400, "mfa_expired")
+        mfa.ensure_not_locked(user)
+        kind = mfa.check_code(user, data.get("code"))
+        if kind is None:
+            mfa.record_failure(user)
+            audit(request, "auth.mfa", user=user, target=f"user:{user.pk}", success=False, method=method)
+            return error_response("That code didn't work. Check your authenticator app and try again.", 400, "bad_code")
+        mfa.clear_failures(user)
+        update_last_login(None, user)
+        audit(request, "auth.mfa", user=user, target=f"user:{user.pk}", method=method, used=kind,
+              recovery_codes_left=len(user.recovery_codes))
+        return Response({**tokens_for(user, mfa=True), "recovery_codes_left": len(user.recovery_codes)})
+
+
+class MfaAdminOnly(APIView):
+    """Two-step settings: for admins, including ones who haven't set it up yet."""
+    permission_classes = [IsAuthenticated]
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if not is_shop_admin(request.user):
+            self.permission_denied(request, message="Admin access required.")
+
+
+class MfaStatusView(MfaAdminOnly):
+    def get(self, request):
+        return Response(mfa_status(request.user))
+
+
+class MfaSetupView(MfaAdminOnly):
+    """Start setup: a new secret and its QR code. Nothing changes until it's confirmed."""
+    throttle_scope = "mfa"
+
+    def post(self, request):
+        if request.user.mfa_enabled:
+            return error_response("Two-step sign-in is already on.", 400, "mfa_already_on")
+        return Response(mfa.start_setup(request.user))
+
+
+class MfaEnableView(MfaAdminOnly):
+    """Confirm setup with a code from the app. Returns recovery codes once, and fresh tokens."""
+    throttle_scope = "mfa"
+
+    def post(self, request):
+        user = request.user
+        if user.mfa_enabled:
+            return error_response("Two-step sign-in is already on.", 400, "mfa_already_on")
+        mfa.ensure_not_locked(user)
+        codes = mfa.finish_setup(user, body_of(request).get("code"))
+        if codes is None:
+            mfa.record_failure(user)
+            return error_response("That code didn't match. Make sure the app shows Shikhar Outdoor and try the newest code.", 400, "bad_code")
+        mfa.clear_failures(user)
+        revoke_all_tokens(user)  # sessions from before two-step must sign in again
+        audit(request, "account.mfa_enable", target=f"user:{user.pk}")
+        return Response({"recovery_codes": codes, **tokens_for(user, mfa=True), **mfa_status(user)})
+
+
+class MfaDisableView(MfaAdminOnly):
+    """Turn two-step off (or move to a new phone): needs a current code from this session."""
+    throttle_scope = "mfa"
+
+    def post(self, request):
+        user = request.user
+        if not user.mfa_enabled:
+            return error_response("Two-step sign-in is already off.", 400, "mfa_already_off")
+        if not session_passed_mfa(request):
+            return error_response("Sign in again with your authenticator code first.", 403, "mfa_required")
+        mfa.ensure_not_locked(user)
+        if mfa.check_code(user, body_of(request).get("code")) is None:
+            mfa.record_failure(user)
+            return error_response("That code didn't work.", 400, "bad_code")
+        mfa.clear_failures(user)
+        mfa.turn_off(user)
+        revoke_all_tokens(user)
+        audit(request, "account.mfa_disable", target=f"user:{user.pk}")
+        return Response({**tokens_for(user), **mfa_status(user)})
+
+
+class MfaRecoveryCodesView(MfaAdminOnly):
+    """New recovery codes (the old ones stop working). Needs a current authenticator code."""
+    throttle_scope = "mfa"
+
+    def post(self, request):
+        user = request.user
+        if not user.mfa_enabled or not session_passed_mfa(request):
+            return error_response("Sign in again with your authenticator code first.", 403, "mfa_required")
+        mfa.ensure_not_locked(user)
+        if not mfa.verify_totp(user, body_of(request).get("code")):
+            mfa.record_failure(user)
+            return error_response("That code didn't work.", 400, "bad_code")
+        mfa.clear_failures(user)
+        plain, hashes = mfa.new_recovery_codes()
+        user.recovery_codes = hashes
+        user.save(update_fields=["recovery_codes"])
+        audit(request, "account.mfa_recovery_codes", target=f"user:{user.pk}")
+        return Response({"recovery_codes": plain, **mfa_status(user)})

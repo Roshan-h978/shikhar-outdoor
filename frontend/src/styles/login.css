@@ -82,3 +82,18 @@ body:has(.auth) .ftr { display: none; }
   .auth__panel { padding: 24px var(--gutter) 40px; }
   .auth__card { width: min(100%, 420px); }
 }
+
+/* ---------- two-step code ---------- */
+.mfa { animation: rise-in .5s var(--ease) both; }
+.mfa__icon { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 16px; border-radius: 16px; background: #fff; color: var(--dark); }
+.mfa__code {
+  display: block; width: 100%; height: 64px; margin-bottom: 12px; padding: 0 14px; border-radius: 14px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  font: 600 1.9rem/1 ui-monospace, "SFMono-Regular", Consolas, monospace; letter-spacing: .45em; text-align: center; text-indent: .45em;
+  transition: border-color .2s, box-shadow .2s, background .2s;
+}
+.mfa__code::placeholder { color: rgba(255, 255, 255, .22); }
+.mfa__code:focus { outline: none; border-color: #fff; background: rgba(11, 15, 18, .42); box-shadow: 0 0 0 3px rgba(255, 255, 255, .12); }
+.mfa__code--text { font-size: 1.25rem; letter-spacing: .14em; text-indent: .14em; }
+.mfa__links { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+.mfa__links .link { font-size: var(--t-xs); }

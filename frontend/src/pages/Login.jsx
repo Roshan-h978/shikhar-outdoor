@@ -3,6 +3,7 @@ import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../state/auth";
 import { useToast } from "../state/toast";
 import GoogleSignIn from "../components/GoogleSignIn";
+import MfaStep from "../components/MfaStep";
 import HeroGeometry from "../components/HeroGeometry";
 import "../styles/login.css";
 
@@ -25,7 +26,7 @@ function Field({ label, children }) {
 }
 
 export default function Login() {
-  const { user, login, register } = useAuth();
+  const { user, login, register, mfa } = useAuth();
   const toast = useToast();
   const [params] = useSearchParams();
   const next = safeNext(params.get("next"));
@@ -62,7 +63,11 @@ export default function Login() {
     if (tab === "up" && f.password.length < 8) return fail("Use at least 8 characters for your password.");
     if (!f.password) return fail("Enter your password.");
     setBusy(true);
-    try { const u = tab === "in" ? await login(f.email, f.password) : await register(f); toast(`Welcome, ${u.firstName || u.name}.`); }
+    try {
+      const u = tab === "in" ? await login(f.email, f.password) : await register(f);
+      if (!u.needsCode) toast(`Welcome, ${u.firstName || u.name}.`);
+      setF((s) => ({ ...s, password: "" })); // never keep a password around after it's used
+    }
     catch (x) { fail(x.message); } finally { setBusy(false); }
   };
   const level = strength(f.password);
@@ -78,6 +83,7 @@ export default function Login() {
       </aside>
 
       <section className="auth__panel">
+        {mfa ? <div className="auth__card"><MfaStep /></div> : (
         <div className="auth__card">
           <div className="auth__toggle" data-mode={tab} role="group" aria-label="Sign in or create an account">
             <button type="button" aria-pressed={tab === "in"} onClick={() => pick("in")}>Sign in</button>
@@ -120,6 +126,7 @@ export default function Login() {
 
           <p className="auth__legal">By continuing you agree to our <Link className="link" to="/help/terms">terms and privacy policy</Link>.</p>
         </div>
+        )}
       </section>
     </div>
   );

@@ -14,6 +14,15 @@ class CustomUser(AbstractUser):
     # True once Google has proven this person owns the address. Registering with a
     # password proves nothing, so those accounts stay False until a Google sign-in.
     email_verified = models.BooleanField(default=False)
+    # Two-step sign-in (authenticator app). Empty secret = not set up.
+    totp_secret    = models.CharField(max_length=64, blank=True, default="")
+    totp_pending   = models.CharField(max_length=64, blank=True, default="")  # set up but not yet confirmed
+    totp_last_step = models.BigIntegerField(default=0)  # newest code used; stops a code being replayed
+    recovery_codes = models.JSONField(default=list, blank=True)  # SHA-256 hashes, each usable once
+
+    @property
+    def mfa_enabled(self):
+        return bool(self.totp_secret)
 
     class Meta(AbstractUser.Meta):
         constraints: ClassVar[list[models.BaseConstraint]] = [

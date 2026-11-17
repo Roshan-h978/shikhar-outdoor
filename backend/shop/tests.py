@@ -1654,3 +1654,195 @@ class LookRulesTests(ShopTestCase):
         r = self.client_for(self.admin_user).post("/api/looks/", {"title": "Trail", "pieces": json.dumps(pieces)})
         self.assertEqual(r.status_code, 201)
         self.assertEqual(len(APIClient().get("/api/looks/").data[0]["pieces"]), 2)
+
+
+
+# ── Two-step sign-in (authenticator app) for admins ──
+
+import time as time_module  # noqa: E402
+
+import pyotp  # noqa: E402
+
+from . import mfa as mfa_mod  # noqa: E402
+
+REQUIRE_MFA = override_settings(REQUIRE_ADMIN_MFA=True)
+
+
+def code_for(secret, offset=0):
+    return pyotp.TOTP(secret).at(int(time_module.time()) + offset * 30)
+
+
+class TwoStepTests(ShopTestCase):
+    def enable_for(self, user):
+        """Set two-step up through the API and return (secret, recovery codes, two-step access token)."""
+        client = self.client_for(user)
+        setup = client.post("/api/mfa/setup/").data
+        r = client.post("/api/mfa/enable/", {"code": code_for(setup["secret"])}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        user.refresh_from_db()
+        return setup["secret"], r.data["recovery_codes"], r.data["access"]
+
+    def pw_login(self, user):
+        return APIClient().post("/api/login/", {"username": user.email, "password": PASSWORD}, format="json")
+
+    def test_setup_gives_a_qr_and_needs_a_valid_code_to_turn_on(self):
+        client = self.client_for(self.admin_user)
+        setup = client.post("/api/mfa/setup/").data
+        self.assertTrue(setup["qr"].startswith("data:image/svg+xml;base64,"))
+        self.assertIn("otpauth://totp/", setup["otpauth_uri"])
+        self.assertEqual(client.post("/api/mfa/enable/", {"code": "000000"}, format="json").status_code, 400)
+        self.admin_user.refresh_from_db()
+        self.assertFalse(self.admin_user.mfa_enabled)
+
+    def test_customers_cannot_use_two_step_settings(self):
+        self.assertEqual(self.client_for(self.alice).post("/api/mfa/setup/").status_code, 403)
+        self.assertEqual(APIClient().get("/api/mfa/").status_code, 401)
+
+    def test_password_login_then_code(self):
+        secret, codes, _ = self.enable_for(self.admin_user)
+        r = self.pw_login(self.admin_user)
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.data["mfa_required"])
+        self.assertNotIn("access", r.data)  # no tokens before the code
+        bad = APIClient().post("/api/login/mfa/", {"mfa_token": r.data["mfa_token"], "code": "123456"}, format="json")
+        self.assertEqual(bad.status_code, 400)
+        # the code used to switch two-step on can't be replayed; the next one works
+        ok = APIClient().post("/api/login/mfa/", {"mfa_token": r.data["mfa_token"], "code": code_for(secret, 1)}, format="json")
+        self.assertEqual(ok.status_code, 200, ok.data)
+        self.assertEqual(self.with_token(ok.data["access"]).get("/api/users/").status_code, 200)
+
+    def test_a_code_cannot_be_used_twice(self):
+        secret, _, _ = self.enable_for(self.admin_user)
+        code = code_for(secret, 1)
+        t1 = self.pw_login(self.admin_user).data["mfa_token"]
+        self.assertEqual(APIClient().post("/api/login/mfa/", {"mfa_token": t1, "code": code}, format="json").status_code, 200)
+        t2 = self.pw_login(self.admin_user).data["mfa_token"]
+        self.assertEqual(APIClient().post("/api/login/mfa/", {"mfa_token": t2, "code": code}, format="json").status_code, 400)
+
+    def test_recovery_code_works_once(self):
+        _, codes, _ = self.enable_for(self.admin_user)
+        for expected in (200, 400):
+            t = self.pw_login(self.admin_user).data["mfa_token"]
+            r = APIClient().post("/api/login/mfa/", {"mfa_token": t, "code": codes[0].lower()}, format="json")
+            self.assertEqual(r.status_code, expected)
+        self.admin_user.refresh_from_db()
+        self.assertEqual(len(self.admin_user.recovery_codes), 7)
+
+    def test_google_login_also_needs_the_code(self):
+        self.admin_user.email_verified = True
+        self.admin_user.save()
+        self.enable_for(self.admin_user)
+        r = self.google_login(self.admin_user.email)
+        self.assertTrue(r.data["mfa_required"])
+        self.assertNotIn("access", r.data)
+
+    def test_wrong_codes_lock_the_second_step(self):
+        self.enable_for(self.admin_user)
+        t = self.pw_login(self.admin_user).data["mfa_token"]
+        for _ in range(mfa_mod.MAX_FAILURES):
+            APIClient().post("/api/login/mfa/", {"mfa_token": t, "code": "000000"}, format="json")
+        r = APIClient().post("/api/login/mfa/", {"mfa_token": t, "code": "000000"}, format="json")
+        self.assertEqual(r.status_code, 429)
+
+    def test_challenge_tokens_are_signed_and_expire(self):
+        self.enable_for(self.admin_user)
+        r = APIClient().post("/api/login/mfa/", {"mfa_token": "forged", "code": "123456"}, format="json")
+        self.assertEqual(r.data["code"], "mfa_expired")
+        t = self.pw_login(self.admin_user).data["mfa_token"]
+        with mock.patch("shop.mfa.CHALLENGE_SECONDS", -1):
+            r = APIClient().post("/api/login/mfa/", {"mfa_token": t, "code": "123456"}, format="json")
+        self.assertEqual(r.data["code"], "mfa_expired")
+
+    def test_old_session_without_code_cannot_use_admin_after_enabling(self):
+        old = self.client_for(self.admin_user)  # signed in before two-step was on
+        self.enable_for(self.admin_user)
+        r = old.get("/api/users/")
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.data["code"], "mfa_required")
+
+    @REQUIRE_MFA
+    def test_admins_must_set_it_up_when_required(self):
+        r = self.client_for(self.admin_user).get("/api/users/")
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.data["code"], "mfa_setup_required")
+        # but they can reach the setup itself, and customers are unaffected
+        self.assertEqual(self.client_for(self.admin_user).post("/api/mfa/setup/").status_code, 200)
+        self.assertEqual(self.client_for(self.alice).get("/api/orders/").status_code, 200)
+        profile = self.client_for(self.admin_user).get("/api/profile/").data
+        self.assertTrue(profile["mfa_required"])
+        self.assertFalse(profile["mfa_enabled"])
+
+    @REQUIRE_MFA
+    def test_full_admin_flow_when_required(self):
+        _, _, access = self.enable_for(self.admin_user)
+        self.assertEqual(self.with_token(access).get("/api/users/").status_code, 200)
+        self.assertTrue(self.pw_login(self.admin_user).data["mfa_required"])
+
+    def test_refresh_keeps_the_mark(self):
+        secret, _, _ = self.enable_for(self.admin_user)
+        t = self.pw_login(self.admin_user).data["mfa_token"]
+        ok = APIClient().post("/api/login/mfa/", {"mfa_token": t, "code": code_for(secret, 1)}, format="json").data
+        new = APIClient().post("/api/token/refresh/", {"refresh": ok["refresh"]}, format="json").data
+        self.assertEqual(self.with_token(new["access"]).get("/api/users/").status_code, 200)
+
+    def test_turning_off_needs_a_code(self):
+        secret, codes, access = self.enable_for(self.admin_user)
+        client = self.with_token(access)
+        self.assertEqual(client.post("/api/mfa/disable/", {"code": "000000"}, format="json").status_code, 400)
+        self.assertEqual(client.post("/api/mfa/disable/", {"code": codes[1]}, format="json").status_code, 200)
+        self.admin_user.refresh_from_db()
+        self.assertFalse(self.admin_user.mfa_enabled)
+
+    def test_new_recovery_codes_replace_old_ones(self):
+        secret, codes, access = self.enable_for(self.admin_user)
+        r = self.with_token(access).post("/api/mfa/recovery-codes/", {"code": code_for(secret, 1)}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(r.data["recovery_codes"]), 8)
+        t = self.pw_login(self.admin_user).data["mfa_token"]
+        self.assertEqual(APIClient().post("/api/login/mfa/", {"mfa_token": t, "code": codes[0]}, format="json").status_code, 400)
+
+    def test_users_without_two_step_sign_in_normally(self):
+        r = self.login()
+        self.assertIn("access", r.data)
+        self.assertNotIn("mfa_required", r.data)
+
+    def test_reset_command(self):
+        from django.core.management import call_command
+        self.enable_for(self.admin_user)
+        call_command("reset_mfa", self.admin_user.email, stdout=io.StringIO())
+        self.admin_user.refresh_from_db()
+        self.assertFalse(self.admin_user.mfa_enabled)
+
+    def test_audit_records_the_second_step(self):
+        secret, _, _ = self.enable_for(self.admin_user)
+        t = self.pw_login(self.admin_user).data["mfa_token"]
+        APIClient().post("/api/login/mfa/", {"mfa_token": t, "code": "000000"}, format="json")
+        APIClient().post("/api/login/mfa/", {"mfa_token": t, "code": code_for(secret, 1)}, format="json")
+        results = list(AuditLog.objects.filter(action="auth.mfa").order_by("id").values_list("success", flat=True))
+        self.assertEqual(results, [False, True])
+        self.assertTrue(AuditLog.objects.filter(action="account.mfa_enable").exists())
+
+
+class DjangoAdminTwoStepTests(ShopTestCase):
+    def setUp(self):
+        super().setUp()
+        self.root = CustomUser.objects.create_superuser("root", "root@example.test", PASSWORD)
+        self.url = f"/{settings.ADMIN_URL}login/"
+
+    def test_admin_site_asks_for_the_code(self):
+        secret = pyotp.random_base32()
+        self.root.totp_secret = secret
+        self.root.save()
+        self.client.post(self.url, {"username": "root", "password": PASSWORD, "otp_token": "000000"})
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.client.post(self.url, {"username": "root", "password": PASSWORD, "otp_token": code_for(secret)})
+        self.assertEqual(self.client.session.get("_auth_user_id"), str(self.root.pk))
+
+    @REQUIRE_MFA
+    def test_admin_site_refuses_admins_without_two_step_when_required(self):
+        r = self.client.post(self.url, {"username": "root", "password": PASSWORD})
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertContains(r, "Set up two-step sign-in")
+
+    def test_login_page_shows_the_code_box(self):
+        self.assertContains(self.client.get(self.url), 'name="otp_token"')

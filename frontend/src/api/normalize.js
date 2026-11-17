@@ -80,6 +80,8 @@ export function userFromApi(u) {
     lastName: u.last_name || "",
     joined: u.date_joined,
     isAdmin: u.role === "admin" || !!u.is_staff || !!u.is_superuser,
+    mfaEnabled: !!u.mfa_enabled,
+    mfaRequired: !!u.mfa_required,
   };
 }
 

@@ -5,6 +5,7 @@ import { useCatalog } from "../state/catalog";
 import { useToast } from "../state/toast";
 import { api, STAGES } from "../api";
 import AdminActivity from "../components/AdminActivity";
+import AdminSecurity from "../components/AdminSecurity";
 import AdminCategories from "../components/AdminCategories";
 import AdminBlog from "../components/AdminBlog";
 import AdminMessages from "../components/AdminMessages";
@@ -34,7 +35,8 @@ const TABS = [
   ["Looks", "M9 3 4 6l2 4 2-1v11h8V9l2 1 2-4-5-3a3 3 0 0 1-6 0z"],
   ["Blog", "M5 4h11l3 3v13H5zM9 9h6M9 13h6M9 17h4"],
   ["Customers", "M16 19c0-2.8-1.8-5-4-5s-4 2.2-4 5M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M20 18c0-2-1-3.6-2.5-4.4M16.5 5.4a3 3 0 0 1 0 5.2"],
-  ["Activity", "M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6zM9 12l2 2 4-4"],
+  ["Activity", "M4 12h4l3-8 4 16 3-8h2"],
+  ["Security", "M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6zM9 12l2 2 4-4"],
 ];
 
 // Daily sales for the last two weeks. One series, so the title names it and no legend is needed.
@@ -300,9 +302,10 @@ export default function Admin() {
     if (l.status === "fulfilled") setLooks(l.value);
     if (c.status === "fulfilled") setCustomers(c.value);
   }, [toast]);
-  useEffect(() => { if (user?.isAdmin) load(); }, [user, load]);
+  const gated = !!(user?.isAdmin && user.mfaRequired && !user.mfaEnabled);
+  useEffect(() => { if (user?.isAdmin && !gated) load(); }, [user, gated, load]);
   useEffect(() => {
-    if (!user?.isAdmin) return undefined;
+    if (!user?.isAdmin || gated) return undefined;
     loadThreads();
     const timer = setInterval(() => { if (!document.hidden) loadThreads(); }, MESSAGE_CHECK);
     return () => clearInterval(timer);
@@ -323,6 +326,17 @@ export default function Admin() {
   if (!user && authError) return <AuthUnavailable />;
   if (!user) return <Navigate to="/login?next=/admin" replace />;
   if (!user.isAdmin) return <div className="wrap center"><h1 className="display">Admins only</h1><p className="muted">Your account doesn't have access to the admin panel.</p></div>;
+  if (gated) {
+    return (
+      <div className="dash dash--gate">
+        <section className="dash__main">
+          <header className="dash__top"><Link to="/" className="dash__logo"><Logo /></Link><span className="dash__me"><i aria-hidden="true">{(user.firstName?.[0] || user.name[0]).toUpperCase()}</i>{user.email}</span></header>
+          <AdminSecurity gate />
+          <button className="link" onClick={() => { logout(); toast("Signed out."); }}>Sign out</button>
+        </section>
+      </div>
+    );
+  }
 
   const setStatus = async (o, status) => {
     if (status === "Cancelled" && !window.confirm(`Cancel ${o.number}? Its stock goes back on sale and it can't be reopened.`)) return;
@@ -435,6 +449,7 @@ export default function Admin() {
         {tab === "Messages" && <AdminMessages threads={threads} reload={loadThreads} />}
         {tab === "Categories" && <AdminCategories />}
         {tab === "Activity" && <AdminActivity />}
+        {tab === "Security" && <AdminSecurity />}
 
         {tab === "Products" && (
           <>

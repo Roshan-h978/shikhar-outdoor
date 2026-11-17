@@ -12,6 +12,14 @@ urlpatterns = [
     path("profile/",         views.ProfileView.as_view()),
     path("profile/extended/", views.UserProfileView.as_view()),
     path("change-password/", views.ChangePasswordView.as_view()),
+
+    # Two-step sign-in (authenticator app)
+    path("login/mfa/",          views.MfaVerifyView.as_view()),
+    path("mfa/",                views.MfaStatusView.as_view()),
+    path("mfa/setup/",          views.MfaSetupView.as_view()),
+    path("mfa/enable/",         views.MfaEnableView.as_view()),
+    path("mfa/disable/",        views.MfaDisableView.as_view()),
+    path("mfa/recovery-codes/", views.MfaRecoveryCodesView.as_view()),
     path("users/",           views.UserListView.as_view()),
     path("users/<int:pk>/",  views.UserDetailView.as_view()),
 

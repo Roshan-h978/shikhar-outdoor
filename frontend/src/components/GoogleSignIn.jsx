@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { googleEnabled, loadGoogle, setGoogleHandler } from "../lib/google";
 import { useAuth } from "../state/auth";
 import { useToast } from "../state/toast";
@@ -16,12 +17,17 @@ const GLogo = () => (
 function useGoogleCredential() {
   const { google } = useAuth();
   const toast = useToast();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
   useEffect(() => {
     setGoogleHandler(async (credential) => {
-      try { const u = await google(credential); toast(`Signed in as ${u.email}.`); }
-      catch (e) { toast(e.message, "err"); }
+      try {
+        const r = await google(credential);
+        if (r.needsCode) { if (pathname !== "/login") navigate("/login"); return; }
+        toast(`Signed in as ${r.email}.`);
+      } catch (e) { toast(e.message, "err"); }
     });
-  }, [google, toast]);
+  }, [google, toast, navigate, pathname]);
 }
 
 // The official Google button (required by Google's branding rules when live).

@@ -36,10 +36,17 @@ async function submitOrder(shipping) {
 
 export const remote = {
   // ---- auth ----
+  // Password or Google may answer "now the authenticator code" instead of signing in.
   async login(email, password) {
     const d = await http("login/", { method: "POST", auth: false, body: { username: email, password } });
+    if (d.mfa_required) return { needsCode: true, mfaToken: d.mfa_token };
     tokens.set(d.access, d.refresh);
     return userFromApi(d.user);
+  },
+  async verifyMfa(mfaToken, code) {
+    const d = await http("login/mfa/", { method: "POST", auth: false, body: { mfa_token: mfaToken, code } });
+    tokens.set(d.access, d.refresh);
+    return { user: userFromApi(d.user), recoveryCodesLeft: d.recovery_codes_left };
   },
   async register({ email, password, firstName, lastName }) {
     const d = await http("register/", { method: "POST", auth: false, body: { email, password, first_name: firstName, last_name: lastName } });
@@ -48,6 +55,7 @@ export const remote = {
   },
   async googleLogin(credential) {
     const d = await http("google-login/", { method: "POST", auth: false, body: { token: credential } });
+    if (d.mfa_required) return { needsCode: true, mfaToken: d.mfa_token };
     tokens.set(d.access, d.refresh);
     return userFromApi(d.user);
   },
@@ -65,6 +73,21 @@ export const remote = {
     tokens.clear(); // first, so a refresh already in flight can't write tokens back
     if (refresh) revokeRefresh(refresh);
   },
+  // ---- two-step sign-in settings (admins) ----
+  async mfaStatus() { return http("mfa/"); },
+  async mfaSetup() { return http("mfa/setup/", { method: "POST" }); },
+  async mfaEnable(code) {
+    const d = await http("mfa/enable/", { method: "POST", body: { code } });
+    tokens.set(d.access, d.refresh); // the old session was signed out; this one passed the code
+    return { user: userFromApi(d.user), recoveryCodes: d.recovery_codes };
+  },
+  async mfaDisable(code) {
+    const d = await http("mfa/disable/", { method: "POST", body: { code } });
+    tokens.set(d.access, d.refresh);
+    return userFromApi(d.user);
+  },
+  async mfaRecoveryCodes(code) { return (await http("mfa/recovery-codes/", { method: "POST", body: { code } })).recovery_codes; },
+
   async updateMe({ firstName, lastName }) {
     return userFromApi(await http("profile/", { method: "PATCH", body: { first_name: firstName, last_name: lastName } }));
   },

@@ -162,6 +162,11 @@ if DEBUG:  # Vite moves to the next free port when 5173 is taken
 CORS_ALLOW_CREDENTIALS = False
 CORS_EXPOSE_HEADERS = ["Retry-After"]  # lets the frontend say how long a rate limit lasts
 
+# Admins must use two-step sign-in (authenticator app). On by default in production.
+# Emergency switch: set REQUIRE_ADMIN_MFA=False on Render if every admin lost their phone
+# and recovery codes, sign in, set it up again, then remove the setting.
+REQUIRE_ADMIN_MFA = os.getenv("REQUIRE_ADMIN_MFA", "False" if DEBUG else "True").lower() == "true"
+
 # The Django admin path. Set ADMIN_URL to something unguessable in production to cut bot noise.
 ADMIN_URL = os.getenv("ADMIN_URL", "admin/").strip("/") + "/"
 
@@ -226,6 +231,7 @@ REST_FRAMEWORK = {
         "google_login": "10/minute",
         "token_refresh": "30/minute",
         "change_password": "5/minute",
+        "mfa": "10/minute",
         "checkout": "10/hour",
         "support_send": "30/hour",
         "support_read": "30/minute",

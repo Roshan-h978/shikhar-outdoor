@@ -102,3 +102,10 @@ class AuditLogAdmin(admin.ModelAdmin):
 
 for model in (Look, HeroImage, BlogPost, Section, SubSection, Badge, Category, Review, UserProfile, Cart, CartItem):
     admin.site.register(model)
+
+
+# The Django admin sign-in also asks for the authenticator code.
+from .admin_login import TwoStepAdminLoginForm  # noqa: E402
+
+admin.site.login_form = TwoStepAdminLoginForm
+admin.site.login_template = "admin/login.html"
