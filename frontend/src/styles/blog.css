@@ -1,0 +1,50 @@
+/* Journal: contour-line texture from the trail maps, wide headings, calm reading column. */
+:root {
+  --contours: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='320' fill='none' stroke='%23fff' stroke-opacity='.12'%3E%3Cpath d='M-20 70c70-44 130-40 190-8s120 34 190-6 120-34 180-6M-20 120c80-40 130-30 190 2s130 30 190-8 110-30 180 0M-20 175c70-30 140-24 200 6s120 26 190-10 110-22 170 6M-20 232c80-24 130-14 190 12s130 22 190-14 120-16 170 8M-20 288c70-20 140-8 200 14s120 16 190-16 110-12 170 8'/%3E%3C/svg%3E");
+}
+
+.blog__head { margin-top: calc(-1 * var(--hdr-h)); padding: calc(var(--hdr-h) + clamp(36px, 6vw, 72px)) 0 clamp(36px, 6vw, 72px); background: var(--contours) center / 520px, linear-gradient(180deg, #6a8085, var(--bg-top)); }
+.blog__head p { margin: 0 0 10px; font-size: var(--t-sm); }
+.blog__head h1 { margin: 0; font-family: var(--display); font-stretch: 125%; font-size: clamp(2rem, 1.2rem + 4vw, 4.6rem); font-weight: 800; line-height: .95; letter-spacing: -.03em; text-transform: uppercase; }
+.blog__body { padding-block: clamp(32px, 5vw, 56px) clamp(64px, 8vw, 112px); }
+.blog__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 20px; margin-top: 40px; }
+.blog__loading { height: 420px; }
+
+/* cards */
+.blogcard { display: grid; gap: 14px; align-content: start; }
+.blogcard__media { display: block; overflow: hidden; aspect-ratio: 3/2; border-radius: var(--r); background: var(--well); }
+.blogcard__media img, .blogcover { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .6s var(--ease); }
+.blogcard:hover .blogcard__media img, .blogcard:hover .blogcover { transform: scale(1.04); }
+.blogcover { background: var(--contours) center / 420px, linear-gradient(135deg, #5a6e73, #2f3d41); }
+.blogcard__text { display: grid; gap: 6px; }
+.blogcard__text small { color: var(--muted); font-size: var(--t-xs); }
+.blogcard__text strong { font-family: var(--display); font-stretch: 112%; font-size: var(--t-lg); font-weight: 700; line-height: 1.15; }
+.blogcard__text > span { color: var(--muted); font-size: var(--t-sm); line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.blogcard--lead { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: clamp(20px, 4vw, 56px); align-items: center; }
+.blogcard--lead .blogcard__text strong { font-size: clamp(1.5rem, 1.1rem + 1.8vw, 2.6rem); line-height: 1.05; }
+.blogcard--lead .blogcard__text > span { font-size: var(--t-md); }
+
+/* article */
+.post__head { margin-top: calc(-1 * var(--hdr-h)); padding: calc(var(--hdr-h) + clamp(28px, 5vw, 56px)) 0 clamp(28px, 4vw, 44px); background: var(--contours) center / 520px, linear-gradient(180deg, #6a8085, var(--bg-top)); }
+.post__inner { width: 100%; max-width: 760px; margin-inline: auto; padding-inline: var(--gutter); }
+.post__back { font-size: var(--t-sm); }
+.post__back:hover { text-decoration: underline; }
+.post__head h1 { margin: 16px 0 12px; font-family: var(--display); font-stretch: 118%; font-size: clamp(1.8rem, 1.2rem + 2.8vw, 3.4rem); font-weight: 800; line-height: 1.02; letter-spacing: -.02em; overflow-wrap: break-word; }
+.post__head p { margin: 0; font-size: var(--t-sm); }
+.post__cover { max-width: 1040px; margin: clamp(20px, 3vw, 32px) auto 0; padding-inline: var(--gutter); }
+.post__cover img { width: 100%; max-height: 560px; object-fit: cover; border-radius: var(--r); }
+.post__text { padding-block: clamp(28px, 4vw, 44px) 16px; font-size: 1.06rem; line-height: 1.8; }
+.post__text p { margin: 0 0 1.25em; color: #eef3f3; white-space: pre-line; }
+.post__text h2 { margin: 1.6em 0 .5em; font-family: var(--display); font-stretch: 112%; font-size: 1.35rem; font-weight: 700; line-height: 1.2; }
+.post__text .post__lead { font-size: 1.22rem; line-height: 1.6; color: #fff; }
+.post__more { padding-block: 40px clamp(64px, 8vw, 112px); }
+.post__more h2 { margin: 0; padding-top: 32px; border-top: 1px solid var(--line); font-size: var(--t-lg); }
+.post__more .blog__grid { margin-top: 20px; }
+
+/* home page section */
+.home__journal .blog__grid { margin-top: 0; }
+
+@media (max-width: 860px) {
+  .blog__grid { grid-template-columns: minmax(0, 1fr); }
+  .blogcard--lead { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,0 +1,43 @@
+# Render Blueprint: API + PostgreSQL. Deploy with "New > Blueprint" on render.com.
+databases:
+  - name: shikhar-db
+    plan: free
+    databaseName: shikhar
+    user: shikhar
+
+services:
+  - type: web
+    name: shikhar-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: ./build.sh && python manage.py createcachetable
+    startCommand: gunicorn shikharOutdoor.wsgi:application --workers 2 --timeout 60
+    healthCheckPath: /api/health/
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: DATABASE_URL
+        fromDatabase: { name: shikhar-db, property: connectionString }
+      - key: SECRET_KEY
+        generateValue: true
+      - key: JWT_SIGNING_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "False"
+      - key: ALLOWED_HOSTS
+        sync: false   # e.g. api.shikharoutdoor.com (Render's own hostname is added automatically)
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false   # e.g. https://shikharoutdoor.com,https://shikhar-outdoor.vercel.app
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+      - key: R2_PUBLIC_DOMAIN
+        sync: false

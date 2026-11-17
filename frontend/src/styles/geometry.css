@@ -1,0 +1,20 @@
+/* Line drawing shared by the home and sign in pages. */
+.geo { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; max-width: none; pointer-events: none; }
+.geo__ridge { fill: none; stroke: rgba(255, 255, 255, .32); stroke-width: 1.2; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 2.4s calc(.15s + var(--i) * .3s) var(--ease) forwards; }
+.geo__ring { fill: none; stroke: rgba(255, 255, 255, .3); stroke-width: 1; transform-box: fill-box; transform-origin: center; animation: ring-in 1.4s .3s var(--ease) both; }
+.geo__ring--dash { stroke-dasharray: 3 14; animation: ring-in 1.4s .45s var(--ease) both, spin 90s linear infinite; }
+.geo__orbit { fill: #fff; transform-box: view-box; transform-origin: 500px 480px; animation: spin 24s linear infinite; }
+.geo__ticks { stroke: rgba(255, 255, 255, .4); stroke-width: 1; animation: fade 1.6s 1s both; }
+.geo__tri { fill: none; stroke: rgba(255, 255, 255, .5); stroke-width: 1.2; animation: drift 9s ease-in-out infinite alternate; }
+.geo__tri--b { animation-duration: 12s; animation-delay: -4s; }
+.geo__tri--c { animation-duration: 15s; animation-delay: -7s; }
+
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes ring-in { from { opacity: 0; transform: scale(.8); } }
+@keyframes drift { to { transform: translate(14px, -26px) rotate(10deg); } }
+
+@media (max-width: 860px) {
+  .geo__ticks, .geo__orbit { display: none; }
+  .geo { opacity: .6; }
+}
