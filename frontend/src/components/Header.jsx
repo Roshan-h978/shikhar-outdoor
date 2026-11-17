@@ -6,19 +6,21 @@ import SearchPanel from "./SearchPanel";
 import { useCart } from "../state/cart";
 import { useAuth } from "../state/auth";
 import { BRAND } from "../data/catalog";
+import { useCatalog } from "../state/catalog";
+import { categoryLink, shopCategories } from "../lib/taxonomy";
 
-const NAV = [
-  { to: "/shop", label: "Shop" },
-  { to: "/shop?category=Men", label: "Men" },
-  { to: "/shop?category=Women", label: "Women" },
-  { to: "/shop?category=Unisex", label: "Unisex" },
-  { to: "/blog", label: "Blog" },
-  { to: "/about", label: "About" },
-];
+const MAX_NAV_CATEGORIES = 4; // more than this would crowd the header; the rest are in the shop filters
 
 export default function Header() {
   const { count, setOpen } = useCart();
   const { user } = useAuth();
+  const { products, taxonomy, status } = useCatalog();
+  const NAV = [
+    { to: "/shop", label: "Shop" },
+    ...shopCategories(taxonomy, products, status === "ready").slice(0, MAX_NAV_CATEGORIES).map((c) => ({ to: categoryLink(c), label: c })),
+    { to: "/blog", label: "Blog" },
+    { to: "/about", label: "About" },
+  ];
   const [scrolled, setScrolled] = useState(false);
   const [menu, setMenu] = useState(false);
   const [search, setSearch] = useState(false);
@@ -51,7 +53,8 @@ export default function Header() {
   const isActive = (to) => {
     const [path, qs] = to.split("?");
     if (path !== loc.pathname) return false;
-    return qs ? loc.search.includes(qs) : !loc.search.includes("category=");
+    if (!qs) return !loc.search.includes("category=");
+    return new URLSearchParams(loc.search).get("category") === new URLSearchParams(qs).get("category");
   };
 
   return (

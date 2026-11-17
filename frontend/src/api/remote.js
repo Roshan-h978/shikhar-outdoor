@@ -1,6 +1,6 @@
 // Live mode: talks to the Django REST API.
 import { http, revokeRefresh, tokens } from "./http";
-import { blogFromApi, productFromApi, orderFromApi, threadFromApi, userFromApi, productToForm } from "./normalize";
+import { blogFromApi, productFromApi, orderFromApi, taxonomyFromApi, threadFromApi, userFromApi, productToForm } from "./normalize";
 
 const seg = encodeURIComponent;
 
@@ -99,6 +99,18 @@ export const remote = {
     return http(post.slug ? `blog/${seg(post.slug)}/` : "blog/", { method: post.slug ? "PATCH" : "POST", form: f });
   },
   async deleteBlogPost(slug) { await http(`blog/${seg(slug)}/`, { method: "DELETE" }); },
+
+  // ---- categories ("For"), types and sub-types ----
+  async taxonomy() { return taxonomyFromApi(await http("taxonomy/")); },
+  async addCategory(name) { return taxonomyFromApi(await http("categories/", { method: "POST", body: { name } })); },
+  async renameCategory(id, name) { return taxonomyFromApi(await http(`categories/${seg(id)}/`, { method: "PATCH", body: { name } })); },
+  async deleteCategory(id) { return taxonomyFromApi(await http(`categories/${seg(id)}/`, { method: "DELETE" })); },
+  async addSection(name) { return taxonomyFromApi(await http("sections/", { method: "POST", body: { name } })); },
+  async renameSection(id, name) { return taxonomyFromApi(await http(`sections/${seg(id)}/`, { method: "PATCH", body: { name } })); },
+  async deleteSection(id) { return taxonomyFromApi(await http(`sections/${seg(id)}/`, { method: "DELETE" })); },
+  async addSubSection(sectionId, name) { return taxonomyFromApi(await http(`sections/${seg(sectionId)}/subsections/`, { method: "POST", body: { name } })); },
+  async renameSubSection(id, name) { return taxonomyFromApi(await http(`subsections/${seg(id)}/`, { method: "PATCH", body: { name } })); },
+  async deleteSubSection(id) { return taxonomyFromApi(await http(`subsections/${seg(id)}/`, { method: "DELETE" })); },
 
   // ---- catalogue ----
   async products() { return (await allPages("products/")).map(productFromApi); },

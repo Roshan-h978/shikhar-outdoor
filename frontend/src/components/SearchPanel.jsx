@@ -3,15 +3,15 @@ import { Link, useNavigate } from "react-router-dom";
 import { Close, Search } from "./Icons";
 import Media from "./Media";
 import Price from "./Price";
-import { CATEGORIES } from "../data/catalog";
 import { productPath } from "../lib/format";
+import { categoryLink, shopCategories } from "../lib/taxonomy";
 import { useCatalog } from "../state/catalog";
 import "../styles/search.css";
 
 const MAX_HITS = 6;
 
 export default function SearchPanel({ onClose }) {
-  const { products } = useCatalog();
+  const { products, taxonomy, status } = useCatalog();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const input = useRef(null);
@@ -61,7 +61,7 @@ export default function SearchPanel({ onClose }) {
             <>
               <p className="sp__label">Shop by</p>
               <div className="sp__chips">
-                {CATEGORIES.map((c) => <Link key={c} to={`/shop?category=${c}`} onClick={onClose}>{c}</Link>)}
+                {shopCategories(taxonomy, products, status === "ready").map((c) => <Link key={c} to={categoryLink(c)} onClick={onClose}>{c}</Link>)}
                 {sections.map((s) => <Link key={s} to={`/shop?section=${encodeURIComponent(s)}`} onClick={onClose}>{s}</Link>)}
               </div>
             </>

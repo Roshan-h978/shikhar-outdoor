@@ -23,6 +23,7 @@ export function productFromApi(p) {
     features: p.features ? p.features.split("\n").filter(Boolean) : [],
     category: p.category || "Unisex",
     section: p.section || "",
+    subSection: p.sub_section || "",
     badge: p.badge || null,
     price: Number(p.price),
     originalPrice: p.original_price ? Number(p.original_price) : null,
@@ -90,6 +91,7 @@ export function productToForm(p, files = []) {
   put("description", p.description || "");
   put("category", p.category);
   put("section", p.section);
+  if (p.subSection !== undefined) put("sub_section", p.subSection || "");
   put("badge", p.badge || "");
   put("price", p.price);
   put("original_price", p.originalPrice || "");
@@ -100,6 +102,17 @@ export function productToForm(p, files = []) {
   put("features", (p.features || []).join("\n"));
   files.forEach((file) => f.append("images", file));
   return f;
+}
+
+// Categories ("For"), types and their sub-types, as the admin set them up.
+export function taxonomyFromApi(t) {
+  return {
+    categories: (t.categories || []).map((c) => ({ id: c.id, name: c.name, products: c.products })),
+    sections: (t.sections || []).map((s) => ({
+      id: s.id, name: s.name, products: s.products,
+      subSections: (s.sub_sections || []).map((x) => ({ id: x.id, name: x.name, products: x.products })),
+    })),
+  };
 }
 
 export function blogFromApi(p) {

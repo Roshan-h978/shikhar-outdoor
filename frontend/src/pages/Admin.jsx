@@ -5,13 +5,14 @@ import { useCatalog } from "../state/catalog";
 import { useToast } from "../state/toast";
 import { api, STAGES } from "../api";
 import AdminActivity from "../components/AdminActivity";
+import AdminCategories from "../components/AdminCategories";
 import AdminBlog from "../components/AdminBlog";
 import AdminMessages from "../components/AdminMessages";
 import { Logo } from "../components/Logo";
 import Media from "../components/Media";
 import { AuthUnavailable, PageSkeleton } from "../components/PageState";
 import { resolveLook } from "../components/ShopTheLook";
-import { CATEGORIES, COLORS, SECTIONS } from "../data/catalog";
+import { COLORS } from "../data/catalog";
 import { money, date } from "../lib/format";
 import "../styles/admin.css";
 
@@ -27,6 +28,7 @@ const TABS = [
   ["Overview", "M4 13h6V4H4zM14 20h6v-9h-6zM14 8h6V4h-6zM4 20h6v-3H4z"],
   ["Hero images", "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 9h.01"],
   ["Products", "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"],
+  ["Categories", "M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v6H4zM13 17h7M16.5 14v6"],
   ["Orders", "M6 3h12l2 5v12H4V8zM4 8h16M9 12h6"],
   ["Messages", "M4 5h16v11H9l-5 4z"],
   ["Looks", "M9 3 4 6l2 4 2-1v11h8V9l2 1 2-4-5-3a3 3 0 0 1-6 0z"],
@@ -60,7 +62,7 @@ function SalesChart({ orders }) {
     </figure>
   );
 }
-const EMPTY = { name: "", description: "", category: "Men", section: "Jackets", badge: "", price: "", originalPrice: "", stock: "10", altitude: "3000", sizes: "S, M, L, XL", colors: ["Slate"], features: "" };
+const EMPTY = { name: "", description: "", category: "", section: "", subSection: "", badge: "", price: "", originalPrice: "", stock: "10", altitude: "3000", sizes: "S, M, L, XL", colors: ["Slate"], features: "" };
 
 function stockPill(n) {
   if (n <= 0) return <span className="pill pill--bad">Sold out</span>;
@@ -110,14 +112,15 @@ function HeroEditor() {
   );
 }
 
-function ProductEditor({ product, onClose, onSaved, sections }) {
+function ProductEditor({ product, onClose, onSaved, taxonomy, goToCategories }) {
   const toast = useToast();
   const [f, setF] = useState(() => product ? {
     name: product.name, description: product.description, category: product.category, section: product.section,
-    badge: product.badge || "", price: String(product.price), originalPrice: product.originalPrice ? String(product.originalPrice) : "",
+    subSection: product.subSection || "", badge: product.badge || "", price: String(product.price), originalPrice: product.originalPrice ? String(product.originalPrice) : "",
     stock: String(product.stock), altitude: String(product.altitude || ""), sizes: product.sizes.join(", "),
     colors: product.colors.map((c) => c.name), features: (product.features || []).join("\n"),
-  } : EMPTY);
+  } : { ...EMPTY, category: taxonomy.categories[0]?.name || "", section: taxonomy.sections[0]?.name || "" });
+  const subOptions = taxonomy.sections.find((s) => s.name === f.section)?.subSections || [];
   const [files, setFiles] = useState([]);
   const [images, setImages] = useState(product?.images || []);
   const [busy, setBusy] = useState(false);
@@ -133,10 +136,11 @@ function ProductEditor({ product, onClose, onSaved, sections }) {
     if (!(stock >= 0)) return setErr("Enter the stock as a whole number.");
     const sizes = f.sizes.split(",").map((s) => s.trim()).filter(Boolean);
     if (!sizes.length) return setErr("Add at least one size.");
+    if (!f.category || !f.section) return setErr("Choose who it's for and its type. Add them under Categories if the list is empty.");
     const tooBig = files.find((x) => x.size > MAX_PHOTO);
     if (tooBig) return setErr(`${tooBig.name} is over 5 MB. Use a smaller photo.`);
     const data = {
-      name: f.name.trim(), description: f.description.trim(), category: f.category, section: f.section.trim(),
+      name: f.name.trim(), description: f.description.trim(), category: f.category, section: f.section, subSection: f.subSection,
       badge: f.badge.trim() || null, price, originalPrice: orig, stock, altitude: parseInt(f.altitude, 10) || 0, sizes,
       colors: f.colors.map((n) => Object.values(COLORS).find((c) => c.name === n)).filter(Boolean),
       features: f.features.split("\n").map((s) => s.trim()).filter(Boolean),
@@ -162,8 +166,25 @@ function ProductEditor({ product, onClose, onSaved, sections }) {
         <label className="field"><span>Name</span><input className="input" value={f.name} onChange={set("name")} /></label>
         <label className="field"><span>Description</span><textarea className="textarea" value={f.description} onChange={set("description")} /></label>
         <div className="row2">
-          <label className="field"><span>For</span><select className="select" value={f.category} onChange={set("category")}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></label>
-          <label className="field"><span>Type</span><input className="input" list="sections" value={f.section} onChange={set("section")} /><datalist id="sections">{[...new Set([...SECTIONS, ...sections])].map((s) => <option key={s} value={s} />)}</datalist></label>
+          <label className="field"><span>For</span>
+            <select className="select" value={f.category} onChange={set("category")}>
+              {!taxonomy.categories.some((c) => c.name === f.category) && <option value="">Choose…</option>}
+              {taxonomy.categories.map((c) => <option key={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+          <label className="field"><span>Type</span>
+            <select className="select" value={f.section} onChange={(e) => setF((s) => ({ ...s, section: e.target.value, subSection: "" }))}>
+              {!taxonomy.sections.some((s) => s.name === f.section) && <option value="">Choose…</option>}
+              {taxonomy.sections.map((s) => <option key={s.id}>{s.name}</option>)}
+            </select>
+          </label>
+          <label className="field"><span>Sub-type (optional)</span>
+            <select className="select" value={f.subSection} onChange={set("subSection")} disabled={!subOptions.length}>
+              <option value="">{subOptions.length ? "None" : "No sub-types for this type"}</option>
+              {subOptions.map((s) => <option key={s.id}>{s.name}</option>)}
+            </select>
+          </label>
+          <div className="field"><span>&nbsp;</span><button type="button" className="link" style={{ justifySelf: "start", alignSelf: "center" }} onClick={goToCategories}>Manage categories</button></div>
           <label className="field"><span>Price (Rs)</span><input className="input" inputMode="numeric" value={f.price} onChange={set("price")} /></label>
           <label className="field"><span>Original price, if on sale</span><input className="input" inputMode="numeric" value={f.originalPrice} onChange={set("originalPrice")} /></label>
           <label className="field"><span>Stock</span><input className="input" inputMode="numeric" value={f.stock} onChange={set("stock")} /></label>
@@ -204,7 +225,9 @@ function LookEditor({ look, products, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const setPiece = (i, patch) => setF((s) => ({ ...s, pieces: s.pieces.map((p, k) => (k === i ? { ...p, ...patch } : p)) }));
-  const addPiece = () => { const p = products[0]; if (p) setF((s) => ({ ...s, pieces: [...s.pieces, { productId: p.id, color: p.colors[0].name }] })); };
+  // Each product appears once per look, so new rows start on a product not used yet.
+  const unused = products.filter((p) => !f.pieces.some((pc) => pc.productId === p.id));
+  const addPiece = () => { const p = unused[0]; if (p) setF((s) => ({ ...s, pieces: [...s.pieces, { productId: p.id, color: p.colors[0].name }] })); };
 
   const save = async (e) => {
     e.preventDefault(); setErr("");
@@ -228,7 +251,7 @@ function LookEditor({ look, products, onClose, onSaved }) {
             return (
               <div key={i} className="piece-row">
                 <select className="select" value={pc.productId} onChange={(e) => { const p = products.find((x) => x.id === Number(e.target.value)); setPiece(i, { productId: p.id, color: p.colors[0].name }); }}>
-                  {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  {products.filter((p) => p.id === pc.productId || !f.pieces.some((o) => o.productId === p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
                 <select className="select" value={pc.color} onChange={(e) => setPiece(i, { color: e.target.value })}>
                   {(prod?.colors || []).map((c) => <option key={c.name}>{c.name}</option>)}
@@ -237,7 +260,9 @@ function LookEditor({ look, products, onClose, onSaved }) {
               </div>
             );
           })}
-          <button type="button" className="link" style={{ justifySelf: "start" }} onClick={addPiece}>Add a piece</button>
+          {unused.length > 0
+            ? <button type="button" className="link" style={{ justifySelf: "start" }} onClick={addPiece}>Add a piece</button>
+            : <small>{products.length < 2 ? "Add at least two products to the shop to build a look." : "Every product is already in this look."}</small>}
         </div>
         <div className="field"><span>Model photo (optional)</span>
           <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files[0] || null)} />
@@ -256,7 +281,7 @@ function LookEditor({ look, products, onClose, onSaved }) {
 
 export default function Admin() {
   const { user, ready, authError, logout } = useAuth();
-  const { products, reload } = useCatalog();
+  const { products, taxonomy, reload } = useCatalog();
   const toast = useToast();
   const [tab, setTab] = useState("Overview");
   const [orders, setOrders] = useState([]);
@@ -319,7 +344,6 @@ export default function Admin() {
 
   const shownOrders = orders.filter((o) => statusFilter === "All" || (statusFilter === "Open" ? isOpen(o) : o.status === statusFilter));
   const shownProducts = products.filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()));
-  const sections = [...new Set(products.map((p) => p.section))];
 
   const orderRows = (list, editable) => (
     <div className="table-wrap">
@@ -354,7 +378,7 @@ export default function Admin() {
         <Link to="/" className="dash__logo"><Logo /></Link>
         <nav className="dash__nav" aria-label="Admin sections">
           {TABS.map(([t, icon]) => (
-            <button key={t} aria-current={tab === t ? "page" : undefined} onClick={() => setTab(t)}>
+            <button key={t} aria-current={tab === t ? "page" : undefined} onClick={(e) => { setTab(t); e.currentTarget.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" }); }}>
               <Icon d={icon} /><span>{t}</span>{t === "Orders" && stats.open > 0 && <small>{stats.open}</small>}{t === "Messages" && unread > 0 && <small>{unread}</small>}
             </button>
           ))}
@@ -409,6 +433,7 @@ export default function Admin() {
         {tab === "Hero images" && <HeroEditor />}
         {tab === "Blog" && <AdminBlog />}
         {tab === "Messages" && <AdminMessages threads={threads} reload={loadThreads} />}
+        {tab === "Categories" && <AdminCategories />}
         {tab === "Activity" && <AdminActivity />}
 
         {tab === "Products" && (
@@ -488,7 +513,7 @@ export default function Admin() {
           </div>
         )}
       </section>
-      {editing && <ProductEditor product={editing === "new" ? null : editing} sections={sections} onClose={() => setEditing(null)} onSaved={(keep) => { reload(); if (!keep) setEditing(null); }} />}
+      {editing && <ProductEditor product={editing === "new" ? null : editing} taxonomy={taxonomy} goToCategories={() => { setEditing(null); setTab("Categories"); }} onClose={() => setEditing(null)} onSaved={(keep) => { reload(); if (!keep) setEditing(null); }} />}
       {editingLook && <LookEditor look={editingLook === "new" ? null : editingLook} products={products} onClose={() => setEditingLook(null)} onSaved={() => { setEditingLook(null); load(); }} />}
     </div>
   );

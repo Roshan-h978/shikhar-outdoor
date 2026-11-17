@@ -45,8 +45,7 @@ export function bandFor(altitude) {
   return BANDS.find((b) => altitude >= b.min && altitude < b.max) || BANDS[0];
 }
 
-export const CATEGORIES = ["Men", "Women", "Unisex"];
-export const SECTIONS = ["Jackets", "Fleece", "Base layers", "Pants", "Accessories"];
+// Categories and product types are managed in Admin > Categories (see lib/taxonomy.js).
 
 export const COLORS = {
   snow: { name: "Snow", hex: "#F3F3EF" },

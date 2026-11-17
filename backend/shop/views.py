@@ -503,19 +503,19 @@ class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
 
         serializer = self.get_serializer(instance, data=data, partial=True)
         serializer.is_valid(raise_exception=True)
-        product = serializer.save()
-
-        if sub_section_name is not None:
-            if sub_section_name in ("", "null"):
-                product.sub_section = None
-            else:
-                section = product.section
-                if section:
-                    sub, _ = SubSection.objects.get_or_create(
-                        name=sub_section_name, section=section
-                    )
+        # One transaction: an unknown sub-type must not leave the other edits half-saved.
+        with transaction.atomic():
+            product = serializer.save()
+            if sub_section_name is not None:
+                if sub_section_name in ("", "null"):
+                    product.sub_section = None
+                else:
+                    sub = product.section.sub_sections.filter(name__iexact=sub_section_name).first()
+                    if sub is None:
+                        transaction.set_rollback(True)
+                        return error_response(f'{product.section.name} has no sub-type called "{sub_section_name}".', 400, "bad_sub_section")
                     product.sub_section = sub
-            product.save()
+                product.save()
 
         audit(request, "admin.product_update", target=f"product:{product.pk} {product.name}",
               fields=sorted(set(serializer.validated_data) | ({"sub_section"} if sub_section_name is not None else set())))
@@ -1128,3 +1128,148 @@ class AdminAuditLogView(APIView):
             "id": e.id, "created_at": e.created_at, "actor": e.actor_label, "action": e.action,
             "target": e.target, "ip": e.ip, "success": e.success, "details": e.details,
         } for e in page])
+
+# ---- categories, types (sections) and sub-types (admin-managed) ----
+from django.db.models import Count  # noqa: E402
+
+from .models import Category, Section  # noqa: E402
+
+TAXONOMY_NAME_MAX = 60
+
+
+def clean_taxonomy_name(raw):
+    """Collapse spaces; 1-60 characters. Returns None when unusable."""
+    if not isinstance(raw, str):
+        return None
+    name = " ".join(raw.split())
+    return name if 1 <= len(name) <= TAXONOMY_NAME_MAX else None
+
+
+def bad_name():
+    return error_response(f"Enter a name of 1 to {TAXONOMY_NAME_MAX} characters.", 400, "bad_name")
+
+
+def taxonomy_payload():
+    categories = Category.objects.annotate(n=Count("products")).order_by("pk")  # the order the admin added them
+    sections = Section.objects.annotate(n=Count("products")).prefetch_related("sub_sections").order_by("name")
+    sub_counts = dict(SubSection.objects.annotate(n=Count("products")).values_list("pk", "n"))
+    return {
+        "categories": [{"id": c.pk, "name": c.name, "products": c.n} for c in categories],
+        "sections": [{
+            "id": s.pk, "name": s.name, "products": s.n,
+            "sub_sections": [{"id": sub.pk, "name": sub.name, "products": sub_counts.get(sub.pk, 0)} for sub in s.sub_sections.all()],
+        } for s in sections],
+    }
+
+
+class TaxonomyView(APIView):
+    """Everything the shop filters and the product editor choose from."""
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response(taxonomy_payload())
+
+
+class _NamedListView(APIView):
+    """POST {name} creates one. Subclasses set model and label."""
+    permission_classes = [IsShopAdmin]
+    model = None
+    label = ""
+
+    def post(self, request):
+        name = clean_taxonomy_name(body_of(request).get("name"))
+        if not name:
+            return bad_name()
+        if self.model.objects.filter(name__iexact=name).exists():
+            return error_response(f'There is already a {self.label} called "{name}".', 400, "duplicate")
+        obj = self.model.objects.create(name=name)
+        audit(request, f"admin.{self.label.replace(' ', '_')}_create", target=f"{self.label}:{obj.pk} {name}")
+        return Response(taxonomy_payload(), status=201)
+
+
+class _NamedDetailView(APIView):
+    """PATCH {name} renames (products follow); DELETE refuses while products use it."""
+    permission_classes = [IsShopAdmin]
+    model = None
+    label = ""
+
+    def get_obj(self, pk):
+        return self.model.objects.filter(pk=pk).first()
+
+    def siblings(self, obj):
+        return self.model.objects.exclude(pk=obj.pk)
+
+    def patch(self, request, pk):
+        obj = self.get_obj(pk)
+        if obj is None:
+            return error_response(f"That {self.label} is already gone.", 404, "not_found")
+        name = clean_taxonomy_name(body_of(request).get("name"))
+        if not name:
+            return bad_name()
+        if self.siblings(obj).filter(name__iexact=name).exists():
+            return error_response(f'There is already a {self.label} called "{name}".', 400, "duplicate")
+        old, obj.name = obj.name, name
+        obj.save(update_fields=["name"])
+        audit(request, f"admin.{self.label.replace(' ', '_')}_rename", target=f"{self.label}:{obj.pk}", previous=old, name=name)
+        return Response(taxonomy_payload())
+
+    def delete(self, request, pk):
+        obj = self.get_obj(pk)
+        if obj is None:
+            return error_response(f"That {self.label} is already gone.", 404, "not_found")
+        used = obj.products.count()
+        if used:
+            plural = "product uses" if used == 1 else "products use"
+            return error_response(
+                f'{used} {plural} "{obj.name}". Move {"it" if used == 1 else "them"} to another {self.label} first.',
+                409, "in_use",
+            )
+        name = obj.name
+        obj.delete()
+        audit(request, f"admin.{self.label.replace(' ', '_')}_delete", target=f"{self.label}:{pk} {name}")
+        return Response(taxonomy_payload())
+
+
+class CategoryListView(_NamedListView):
+    model, label = Category, "category"
+
+
+class CategoryDetailView(_NamedDetailView):
+    model, label = Category, "category"
+
+
+class SectionListView(_NamedListView):
+    model, label = Section, "type"
+
+
+class SectionDetailView(_NamedDetailView):
+    model, label = Section, "type"
+
+    def delete(self, request, pk):
+        # Deleting a type would also delete its products (and its sub-types), so the
+        # in-use check in the parent matters doubly here.
+        return super().delete(request, pk)
+
+
+class SubSectionListView(APIView):
+    permission_classes = [IsShopAdmin]
+
+    def post(self, request, pk):
+        section = Section.objects.filter(pk=pk).first()
+        if section is None:
+            return error_response("That type is already gone.", 404, "not_found")
+        name = clean_taxonomy_name(body_of(request).get("name"))
+        if not name:
+            return bad_name()
+        if section.sub_sections.filter(name__iexact=name).exists():
+            return error_response(f'{section.name} already has "{name}".', 400, "duplicate")
+        sub = SubSection.objects.create(section=section, name=name)
+        audit(request, "admin.sub_type_create", target=f"sub_type:{sub.pk} {section.name} > {name}")
+        return Response(taxonomy_payload(), status=201)
+
+
+class SubSectionDetailView(_NamedDetailView):
+    model, label = SubSection, "sub-type"
+
+    def siblings(self, obj):
+        return SubSection.objects.filter(section=obj.section).exclude(pk=obj.pk)

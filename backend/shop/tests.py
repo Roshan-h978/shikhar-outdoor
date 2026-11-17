@@ -74,8 +74,8 @@ class ShopTestCase(TestCase):
         patcher = mock.patch.dict(ScopedRateThrottle.THROTTLE_RATES, NO_THROTTLE)
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.section = Section.objects.create(name="Jackets")
-        self.category = Category.objects.create(name="Men")
+        self.section, _ = Section.objects.get_or_create(name="Jackets")
+        self.category, _ = Category.objects.get_or_create(name="Men")
         self.product = Product.objects.create(
             name="Shell", section=self.section, category=self.category, price="1000", stock=6,
             sizes="S,M,L", colors="Snow,Flag blue",
@@ -365,7 +365,7 @@ class Throttling(TestCase):
 
     def setUp(self):
         cache.clear()
-        self.section = Section.objects.create(name="Jackets")
+        self.section, _ = Section.objects.get_or_create(name="Jackets")
         self.user = CustomUser.objects.create_user("carol", "carol@example.test", PASSWORD)
 
     def statuses(self, path, body, times, client=None, **extra):
@@ -490,7 +490,7 @@ class CartRules(ShopTestCase):
         self.assertEqual(self.add_to_cart(self.client, size="S" + " x" * 20).status_code, 400)
 
     def test_product_without_listed_sizes_uses_the_shops_defaults(self):
-        accessories = Section.objects.create(name="Accessories")
+        accessories, _ = Section.objects.get_or_create(name="Accessories")
         beanie = Product.objects.create(name="Beanie", section=accessories, price="10", stock=5)
         self.assertEqual(self.add_to_cart(self.client, product_id=beanie.pk, size="One size").status_code, 201)
         self.assertEqual(self.add_to_cart(self.client, product_id=beanie.pk, size="M").status_code, 400)
@@ -1551,3 +1551,106 @@ class DatabaseImageStorageTests(ShopTestCase):
         b = s.save("products/x.png", ContentFile(image_bytes()))
         self.assertNotEqual(a, b)
         self.assertTrue(s.exists(a) and s.exists(b))
+
+
+# ── Admin-managed categories, types and sub-types ──
+
+from .models import SubSection as _Sub  # noqa: E402
+
+
+class TaxonomyTests(ShopTestCase):
+    def admin(self):
+        return self.client_for(self.admin_user)
+
+    def test_defaults_exist_and_list_is_public(self):
+        r = APIClient().get("/api/taxonomy/")
+        self.assertEqual(r.status_code, 200)
+        cats = {c["name"]: c["products"] for c in r.data["categories"]}
+        self.assertEqual(set(cats), {"Men", "Women", "Unisex"})
+        self.assertEqual(cats["Men"], 1)
+        self.assertIn("Jackets", [s["name"] for s in r.data["sections"]])
+
+    def test_only_admins_change_the_lists(self):
+        for client, code in ((APIClient(), 401), (self.client_for(self.alice), 403)):
+            self.assertEqual(client.post("/api/categories/", {"name": "Kids"}, format="json").status_code, code)
+            self.assertEqual(client.delete(f"/api/categories/{self.category.pk}/").status_code, code)
+            self.assertEqual(client.post(f"/api/sections/{self.section.pk}/subsections/", {"name": "Down"}, format="json").status_code, code)
+
+    def test_add_rename_delete_category(self):
+        r = self.admin().post("/api/categories/", {"name": "  Kids  "}, format="json")
+        self.assertEqual(r.status_code, 201)
+        kid = Category.objects.get(name="Kids")
+        self.assertEqual(self.admin().post("/api/categories/", {"name": "kids"}, format="json").status_code, 400)
+        self.assertEqual(self.admin().patch(f"/api/categories/{kid.pk}/", {"name": "Children"}, format="json").status_code, 200)
+        self.assertTrue(Category.objects.filter(name="Children").exists())
+        self.assertEqual(self.admin().delete(f"/api/categories/{kid.pk}/").status_code, 200)
+        self.assertFalse(Category.objects.filter(pk=kid.pk).exists())
+
+    def test_cannot_delete_a_category_or_type_still_in_use(self):
+        r = self.admin().delete(f"/api/categories/{self.category.pk}/")
+        self.assertEqual(r.status_code, 409)
+        r = self.admin().delete(f"/api/sections/{self.section.pk}/")
+        self.assertEqual(r.status_code, 409)
+        self.assertTrue(Product.objects.filter(pk=self.product.pk).exists())  # deleting a type must never take products with it
+
+    def test_bad_names_are_rejected(self):
+        for name in ("", "   ", "x" * 61, 5, None):
+            self.assertEqual(self.admin().post("/api/sections/", {"name": name}, format="json").status_code, 400)
+
+    def test_sub_types_belong_to_a_type(self):
+        r = self.admin().post(f"/api/sections/{self.section.pk}/subsections/", {"name": "Down jackets"}, format="json")
+        self.assertEqual(r.status_code, 201)
+        sub = _Sub.objects.get(name="Down jackets")
+        self.assertEqual(sub.section, self.section)
+        self.assertEqual(self.admin().post(f"/api/sections/{self.section.pk}/subsections/", {"name": "down JACKETS"}, format="json").status_code, 400)
+        # the same name is fine under another type
+        other, _ = Section.objects.get_or_create(name="Fleece")
+        self.assertEqual(self.admin().post(f"/api/sections/{other.pk}/subsections/", {"name": "Down jackets"}, format="json").status_code, 201)
+        r = self.admin().patch(f"/api/products/{self.product.pk}/", {"sub_section": "down jackets"}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data["sub_section"], "Down jackets")
+        # deleting a sub-type only clears it from products
+        self.assertEqual(self.admin().delete(f"/api/subsections/{sub.pk}/").status_code, 409)
+        self.admin().patch(f"/api/products/{self.product.pk}/", {"sub_section": ""}, format="json")
+        self.assertEqual(self.admin().delete(f"/api/subsections/{sub.pk}/").status_code, 200)
+
+    def test_products_cannot_invent_categories_by_typo(self):
+        r = self.admin().post("/api/add-product/", {"name": "Typo", "section": "Jakets", "price": "10", "stock": 1}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(Section.objects.filter(name="Jakets").exists())
+        r = self.admin().patch(f"/api/products/{self.product.pk}/", {"category": "Mne"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(Category.objects.filter(name="Mne").exists())
+
+    def test_unknown_sub_type_leaves_other_edits_unsaved(self):
+        r = self.admin().patch(f"/api/products/{self.product.pk}/", {"name": "Renamed", "sub_section": "Nope"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.name, "Shell")
+
+    def test_changing_type_drops_a_sub_type_from_the_old_type(self):
+        sub = _Sub.objects.create(section=self.section, name="Hardshell")
+        self.product.sub_section = sub
+        self.product.save()
+        fleece, _ = Section.objects.get_or_create(name="Fleece")
+        r = self.admin().patch(f"/api/products/{self.product.pk}/", {"section": "Fleece"}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.section, fleece)
+        self.assertIsNone(self.product.sub_section)
+
+    def test_changes_are_audited(self):
+        self.admin().post("/api/categories/", {"name": "Kids"}, format="json")
+        self.assertTrue(AuditLog.objects.filter(action="admin.category_create", target__contains="Kids").exists())
+
+
+class LookRulesTests(ShopTestCase):
+    def test_a_product_can_appear_only_once_in_a_look(self):
+        other = Product.objects.create(name="Fleece", section=self.section, price="500", stock=3)
+        pieces = [{"product_id": self.product.pk}, {"product_id": self.product.pk}, {"product_id": other.pk}]
+        r = self.client_for(self.admin_user).post("/api/looks/", {"title": "Trail", "pieces": json.dumps(pieces)})
+        self.assertEqual(r.status_code, 400)
+        pieces = [{"product_id": self.product.pk, "color": "Snow"}, {"product_id": other.pk}]
+        r = self.client_for(self.admin_user).post("/api/looks/", {"title": "Trail", "pieces": json.dumps(pieces)})
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(len(APIClient().get("/api/looks/").data[0]["pieces"]), 2)

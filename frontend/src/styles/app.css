@@ -423,7 +423,7 @@ main { min-height: 60vh; }
   .hsearch span, .hsearch kbd { display: none; }
   .hsign { width: 38px; justify-content: center; padding: 0; background: none; color: var(--ink); }
   .hsign span { display: none; }
-  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 12px; }
+  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 14px; }
   .two, .look { grid-template-columns: 1fr; }
   .pdp { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "media" "info" "buy" "accs"; gap: 20px; }
   .pdp__main { height: auto; aspect-ratio: 1; }
@@ -441,4 +441,52 @@ main { min-height: 60vh; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+/* ---------- shop motion ---------- */
+/* Cards rise in one after another when the shop loads or a filter changes. */
+.grid--enter > * { animation: card-in .6s var(--ease) both; animation-delay: calc(var(--i, 0) * 55ms); }
+@keyframes card-in { from { opacity: 0; transform: translateY(22px) scale(.985); } }
+.shop__title { animation: title-in .5s var(--ease) both; }
+@keyframes title-in { from { opacity: 0; transform: translateY(10px); letter-spacing: .08em; } }
+
+/* Card hover: lift, slow photo zoom, second photo fades in, a small "View" tag slides up. */
+.card { transition: transform .45s var(--ease); }
+.card__media { transition: box-shadow .45s var(--ease); }
+.card__media img { transition: transform .9s var(--ease), opacity .5s var(--ease); }
+.card__alt { position: absolute; inset: 0; opacity: 0; }
+.card__view {
+  position: absolute; left: 50%; bottom: 14px; padding: 7px 16px; border-radius: 999px;
+  background: rgba(255, 255, 255, .92); color: var(--dark); font-size: var(--t-xs); letter-spacing: .08em; text-transform: uppercase;
+  opacity: 0; transform: translate(-50%, 10px); transition: opacity .35s var(--ease), transform .35s var(--ease); pointer-events: none;
+}
+@media (hover: hover) {
+  .card:hover { transform: translateY(-6px); }
+  .card:hover .card__media { box-shadow: 0 22px 40px -22px rgba(0, 0, 0, .7); }
+  .card:hover .card__media img { transform: scale(1.06); }
+  .card--flip:hover .card__alt { opacity: 1; }
+  .card:hover .card__view { opacity: 1; transform: translate(-50%, 0); }
+}
+.card:focus-visible .card__view { opacity: 1; transform: translate(-50%, 0); }
+.card:active { transform: translateY(-2px) scale(.99); }
+
+/* Filter chips respond to a press; sub-type chips sit in a second row. */
+.chip { transition: border-color .2s, background .2s, color .2s, transform .15s var(--ease); }
+.chip:active { transform: scale(.95); }
+.chips--sub { margin: -14px 0 26px; animation: fade .35s var(--ease) both; }
+.chip--sm { min-height: 36px; padding: 0 14px; font-size: var(--t-xs); }
+
+@media (prefers-reduced-motion: reduce) {
+  .grid--enter > *, .shop__title, .chips--sub { animation: none !important; }
+  .card:hover, .card:active { transform: none; }
+  .card:hover .card__media img { transform: none; }
+}
+
+/* Phones: name above price on every card, so rows line up across the two columns. */
+@media (max-width: 560px) {
+  .card__row:first-of-type { flex-direction: column; align-items: flex-start; gap: 2px; }
+}
+/* Phones get two columns; tablets (up to 860px) keep three. */
+@media (max-width: 600px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 12px; }
 }

@@ -15,6 +15,15 @@ urlpatterns = [
     path("users/",           views.UserListView.as_view()),
     path("users/<int:pk>/",  views.UserDetailView.as_view()),
 
+    # Categories ("For"), types (sections) and sub-types
+    path("taxonomy/",                     views.TaxonomyView.as_view()),
+    path("categories/",                   views.CategoryListView.as_view()),
+    path("categories/<int:pk>/",          views.CategoryDetailView.as_view()),
+    path("sections/",                     views.SectionListView.as_view()),
+    path("sections/<int:pk>/",            views.SectionDetailView.as_view()),
+    path("sections/<int:pk>/subsections/", views.SubSectionListView.as_view()),
+    path("subsections/<int:pk>/",         views.SubSectionDetailView.as_view()),
+
     # Products
     path("products/",          views.ProductListView.as_view()),
     path("add-product/",       views.AddProductView.as_view()),

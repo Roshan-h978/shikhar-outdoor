@@ -5,7 +5,8 @@ import BlogCard from "../components/BlogCard";
 import HeroGeometry from "../components/HeroGeometry";
 import HeroSlides from "../components/HeroSlides";
 import ProductCard from "../components/ProductCard";
-import { BRAND, CATEGORIES, FREE_SHIPPING_OVER, SHIPPING_FEE } from "../data/catalog";
+import { BRAND, FREE_SHIPPING_OVER, SHIPPING_FEE } from "../data/catalog";
+import { categoryLink, countFor as countIn } from "../lib/taxonomy";
 import { money } from "../lib/format";
 import { useCatalog } from "../state/catalog";
 import "../styles/home.css";
@@ -20,13 +21,14 @@ const PROMISES = [
 const Arrow = () => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6" /></svg>;
 
 export default function Home() {
-  const { products } = useCatalog();
+  const { products, taxonomy } = useCatalog();
   const [slides, setSlides] = useState([]);
   const [stories, setStories] = useState([]);
   const live = products.filter((p) => p.stock > 0);
   const newIn = [...live].sort((a, b) => Number(!!b.badge) - Number(!!a.badge)).slice(0, 4);
   // same rule as the shop filter: unisex pieces count for men and women too
-  const countFor = (c) => live.filter((p) => p.category === c || (p.category === "Unisex" && c !== "Unisex")).length;
+  const countFor = (c) => countIn(live, c);
+  const shopBy = taxonomy.categories.map((c) => c.name).filter((c) => countFor(c) > 0);
 
   useEffect(() => {
     api.heroImages().then(setSlides).catch(() => setSlides([]));
@@ -76,8 +78,8 @@ export default function Home() {
             <section className="home__sec" aria-labelledby="shopby-title">
               <div className="home__head"><h2 id="shopby-title">Shop by</h2></div>
               <div className="shopby">
-                {CATEGORIES.map((c, i) => (
-                  <Link key={c} to={`/shop?category=${c}`} data-rise style={{ "--n": i }}>
+                {shopBy.map((c, i) => (
+                  <Link key={c} to={categoryLink(c)} data-rise style={{ "--n": i }}>
                     <span><b>{c}</b><small>{countFor(c)} pieces</small></span>
                     <i><Arrow /></i>
                   </Link>

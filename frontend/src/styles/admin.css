@@ -85,7 +85,7 @@ body:has(.dash) .hdr, body:has(.dash) .ftr { display: none; }
 @media (max-width: 860px) {
   .dash { grid-template-columns: minmax(0, 1fr); }
   .dash__side { position: static; height: auto; padding: 12px var(--gutter); }
-  .dash__logo { margin: 2px 0 10px; }
+  .dash__logo { width: 72px; margin: 2px 0 10px; }
   .dash__nav { display: flex; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); }
   .dash__nav button { flex: none; width: auto; }
   .dash__foot { display: none; }
@@ -130,4 +130,26 @@ body:has(.dash) .hdr, body:has(.dash) .ftr { display: none; }
   .msgs__pick { display: none; }
   .msgs--open .msgs__list { display: none; }
   .msgs__back { display: block; }
+}
+
+/* ---------- categories ---------- */
+.cats .dash__card > p.muted { margin: -6px 0 14px; font-size: var(--t-sm); max-width: 60ch; }
+.cats__list { list-style: none; margin: 0; padding: 0; display: grid; }
+.cats__item { border-bottom: 1px solid rgba(255, 255, 255, .08); }
+.cats__row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; min-height: 52px; }
+.cats__row .input { flex: 1; min-width: 0; max-width: 340px; min-height: 40px; }
+.cats__name { display: flex; align-items: baseline; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.cats__name small { color: var(--muted); font-size: var(--t-xs); white-space: nowrap; }
+.cats .actions { flex: none; align-items: center; }
+.cats .actions .btn { text-decoration: none; }
+.cats .actions button:disabled { opacity: .4; cursor: not-allowed; }
+.cats__subs { margin: 0 0 12px 18px; padding-left: 14px; border-left: 1px solid var(--line); }
+.cats__subs .cats__row { min-height: 44px; padding: 6px 0; }
+.cats__add { display: flex; gap: 10px; margin-top: 12px; }
+.cats__add .input { flex: 1; min-width: 0; max-width: 340px; min-height: 42px; }
+.btn--sm { min-height: 40px; padding: 0 18px; font-size: var(--t-sm); }
+@media (max-width: 560px) {
+  .cats__row { flex-wrap: wrap; }
+  .cats__row .input, .cats__add .input { max-width: none; }
+  .cats__subs { margin-left: 6px; padding-left: 10px; }
 }

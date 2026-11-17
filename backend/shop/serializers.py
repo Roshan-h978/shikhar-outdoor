@@ -233,10 +233,19 @@ class ProductSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"original_price": "Original price must be higher than the selling price."})
         return attrs
 
+    LABELS = {Category: "category", Section: "type", Badge: "badge"}
+
     def _get_or_create_related(self, model, name):
+        """Categories and types come from the admin's list; only badges are free text."""
         if not name:
             return None
-        obj, _ = model.objects.get_or_create(name=name)
+        if model is Badge:
+            obj = Badge.objects.filter(name__iexact=name).first()
+            return obj or Badge.objects.create(name=name)
+        obj = model.objects.filter(name__iexact=name.strip()).first()
+        if obj is None:
+            field = "section" if model is Section else "category"
+            raise serializers.ValidationError({field: [f'There is no {self.LABELS[model]} called "{name}". Add it under Categories first.']})
         return obj
 
     def _extract_name(self, value):
@@ -260,9 +269,9 @@ class ProductSerializer(serializers.ModelSerializer):
 
         sub_section = None
         if sub_section_name and section:
-            sub_section, _ = SubSection.objects.get_or_create(
-                name=sub_section_name, section=section
-            )
+            sub_section = section.sub_sections.filter(name__iexact=sub_section_name.strip()).first()
+            if sub_section is None:
+                raise serializers.ValidationError({"sub_section": [f'{section.name} has no sub-type called "{sub_section_name}".']})
 
         return Product.objects.create(
             category=self._get_or_create_related(Category, category_name),
@@ -286,6 +295,8 @@ class ProductSerializer(serializers.ModelSerializer):
             instance.category = self._get_or_create_related(Category, category_name)
         if section_name is not None:
             instance.section = self._get_or_create_related(Section, section_name)
+            if instance.sub_section_id and instance.sub_section.section_id != instance.section.pk:
+                instance.sub_section = None  # the old sub-type belongs to the old type
         if 'badge' in self.initial_data:
             instance.badge = self._get_or_create_related(Badge, badge_name) if badge_name else None
 
@@ -450,5 +461,7 @@ class LookWriteSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError("Each piece needs a product_id.")
             if not Product.objects.filter(pk=pid).exists():
                 raise serializers.ValidationError(f"Product {pid} does not exist.")
+            if any(c["product_id"] == pid for c in clean):
+                raise serializers.ValidationError("Each product can appear only once in a look.")
             clean.append({"product_id": pid, "color": str(item.get("color", ""))[:60]})
         return clean
