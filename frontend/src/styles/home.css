@@ -31,14 +31,14 @@
 .edit--photo::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(11, 15, 18, .15), rgba(11, 15, 18, .55)); }
 .edit__line {
   position: absolute; left: var(--gutter); top: 46%; max-width: 13em; margin: 0;
-  font-family: var(--display); font-stretch: 125%; font-size: clamp(1rem, .7rem + .9vw, 1.5rem); font-weight: 700; line-height: 1.05; text-transform: uppercase;
+  font-family: var(--display); -webkit-text-stroke: var(--display-stroke); paint-order: stroke fill; font-stretch: 125%; font-size: clamp(1rem, .7rem + .9vw, 1.5rem); font-weight: 700; line-height: 1.05; text-transform: uppercase;
   text-shadow: 0 1px 14px rgba(0, 0, 0, .45);
 }
 .edit__title { position: absolute; right: var(--gutter); top: 24%; display: grid; justify-items: end; text-align: right; }
 .edit__title > p { margin: 0 0 12px; max-width: 30em; font-size: var(--t-xs); line-height: 1.35; text-transform: uppercase; }
 .edit__title h1 {
-  margin: 0; font-family: var(--display); font-stretch: 125%; font-size: clamp(3.4rem, 9vw, 9.2rem); font-weight: 800;
-  line-height: .88; letter-spacing: -.035em; text-transform: uppercase;
+  margin: 0; font-family: var(--display); -webkit-text-stroke: var(--display-stroke); paint-order: stroke fill; font-stretch: 125%; font-size: clamp(3.4rem, 9vw, 9.2rem); font-weight: 800;
+  line-height: .88; letter-spacing: .02em; text-transform: uppercase;
 }
 .edit__title h1 span { display: block; }
 .edit__title h1 span + span { background: linear-gradient(90deg, #fff 46%, rgba(255, 255, 255, .28)); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -51,20 +51,20 @@
 
 /* ---------- trust ---------- */
 .trust3 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; margin: 0; padding: clamp(32px, 4vw, 48px) 0; list-style: none; border-bottom: 1px solid var(--line); }
-.trust3 b { display: block; margin-bottom: 6px; font-family: var(--display); font-stretch: 125%; font-size: var(--t-md); font-weight: 700; line-height: 1.15; text-transform: uppercase; }
+.trust3 b { display: block; margin-bottom: 6px; font-family: var(--display); -webkit-text-stroke: var(--display-stroke); paint-order: stroke fill; font-stretch: 125%; font-size: var(--t-md); font-weight: 700; line-height: 1.15; text-transform: uppercase; }
 .trust3 span { color: var(--muted); font-size: var(--t-sm); line-height: 1.5; }
 
 /* ---------- sections ---------- */
 .home__sec { padding-top: var(--gap); }
 .home__head { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: clamp(24px, 3vw, 40px); }
-.home__head h2, .story h2 { margin: 0; font-family: var(--display); font-stretch: 125%; font-size: clamp(1.7rem, 1.1rem + 2.4vw, 3.4rem); font-weight: 800; letter-spacing: -.02em; line-height: 1; text-transform: uppercase; }
+.home__head h2, .story h2 { margin: 0; font-family: var(--display); -webkit-text-stroke: var(--display-stroke); paint-order: stroke fill; font-stretch: 125%; font-size: clamp(1.7rem, 1.1rem + 2.4vw, 3.4rem); font-weight: 800; letter-spacing: .02em; line-height: 1; text-transform: uppercase; }
 .home__head .link { flex: none; }
 
 /* ---------- shop by ---------- */
 .shopby { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .shopby a { display: flex; justify-content: space-between; align-items: end; gap: 12px; min-height: clamp(150px, 16vw, 220px); padding: clamp(20px, 2.4vw, 32px); border-radius: var(--r); background: var(--surface); transition: background .25s, color .25s; }
 .shopby a:hover { background: #fff; color: var(--dark); }
-.shopby b { display: block; font-family: var(--display); font-stretch: 125%; font-size: clamp(1.4rem, 1rem + 1.6vw, 2.4rem); font-weight: 800; line-height: 1; text-transform: uppercase; }
+.shopby b { display: block; font-family: var(--display); -webkit-text-stroke: var(--display-stroke); paint-order: stroke fill; font-stretch: 125%; font-size: clamp(1.4rem, 1rem + 1.6vw, 2.4rem); font-weight: 800; line-height: 1; text-transform: uppercase; }
 .shopby small { display: block; margin-top: 8px; font-size: var(--t-sm); }
 .shopby i { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--dark); color: #fff; font-style: normal; }
 

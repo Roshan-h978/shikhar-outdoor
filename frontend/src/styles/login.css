@@ -14,7 +14,7 @@ body:has(.auth) .ftr { display: none; }
 .auth__art .geo { transform: translate(calc(var(--px) * -28px), calc(var(--py) * -20px)) scale(1.05); transition: transform .5s var(--ease); }
 .auth__art .geo__orbit, .auth__art .geo__ticks { display: none; }
 .auth__pitch { position: relative; transform: translate(calc(var(--px) * 10px), calc(var(--py) * 8px)); transition: transform .5s var(--ease); animation: rise-in .9s .4s var(--ease) backwards; }
-.auth__brand { margin: 0 0 14px; font-family: var(--display); font-stretch: 125%; font-size: clamp(2rem, 3.8vw, 3.6rem); font-weight: 800; line-height: .9; letter-spacing: -.03em; text-transform: uppercase; }
+.auth__brand { margin: 0 0 14px; font-family: var(--display); -webkit-text-stroke: var(--display-stroke); paint-order: stroke fill; font-stretch: 125%; font-size: clamp(2rem, 3.8vw, 3.6rem); font-weight: 800; line-height: .9; letter-spacing: .02em; text-transform: uppercase; }
 .auth__brand span { display: block; }
 .auth__brand span + span { background: linear-gradient(90deg, #fff 46%, rgba(255, 255, 255, .3)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .auth__pitch ul { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none; font-size: var(--t-xs); }

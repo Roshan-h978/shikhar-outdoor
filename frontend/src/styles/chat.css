@@ -11,7 +11,7 @@
   overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: var(--solid); box-shadow: 0 30px 70px rgba(11, 15, 18, .55); animation: chat-in .28s var(--ease);
 }
 .chat__head { display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 14px; background: var(--dark); }
-.chat__mark { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #fff; color: var(--dark); font-family: var(--display); font-stretch: 125%; font-weight: 800; }
+.chat__mark { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #fff; color: var(--dark); font-family: var(--display); -webkit-text-stroke: var(--display-stroke); paint-order: stroke fill; font-stretch: 125%; font-weight: 800; }
 .chat__who { flex: 1; min-width: 0; line-height: 1.25; font-size: var(--t-sm); }
 .chat__who b { display: block; font-weight: 500; }
 .chat__who small { color: var(--muted); font-size: 11px; }

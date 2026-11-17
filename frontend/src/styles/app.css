@@ -1,5 +1,5 @@
 @import "@fontsource-variable/outfit";
-@import "@fontsource-variable/archivo/standard.css";
+@import "@fontsource-variable/kode-mono";
 
 /* =========================================================
    Shikhar Outdoor
@@ -21,7 +21,11 @@
   --danger: #ffb3ad;
 
   --font: "Outfit Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --display: "Archivo Variable", var(--font);
+  /* Headings match the logo's lettering: heavy, squared, monospaced. */
+  --display: "Kode Mono Variable", var(--font);
+  /* Kode Mono stops at Bold; a same-colour outline drawn under the letters
+     brings headings up to the logo's chunkier weight. */
+  --display-stroke: .055em currentColor;
   --t-xs: .75rem; --t-sm: .875rem; --t-md: 1rem; --t-lg: 1.2rem;
   --gutter: clamp(16px, 4vw, 56px);
   --maxw: 1320px;
@@ -63,7 +67,7 @@ main { min-height: 60vh; }
 
 /* the heavy wide heading used across the site */
 .display, .page h1, .sec__head h2, .look__title, .auth__title, .box h2, .panel__head h2, .modal__box h2, .empty strong {
-  font-family: var(--display); font-stretch: 125%; font-weight: 800; text-transform: uppercase; letter-spacing: -.02em; line-height: 1; overflow-wrap: break-word;
+  font-family: var(--display); -webkit-text-stroke: var(--display-stroke); paint-order: stroke fill; font-stretch: 125%; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; line-height: 1; overflow-wrap: break-word;
 }
 .page h1 { font-size: clamp(1.9rem, 1.2rem + 3vw, 4rem); margin: 0 0 12px; }
 
@@ -153,7 +157,7 @@ main { min-height: 60vh; }
 .drawer__top { display: flex; justify-content: space-between; align-items: center; }
 .drawer__logo { width: 130px; }
 .drawer__links { display: grid; margin-top: 28px; }
-.drawer__links a { font-family: var(--display); font-stretch: 125%; font-size: 1.2rem; font-weight: 700; text-transform: uppercase; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.drawer__links a { font-family: var(--display); -webkit-text-stroke: var(--display-stroke); paint-order: stroke fill; font-stretch: 125%; font-size: 1.2rem; font-weight: 700; text-transform: uppercase; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .drawer__foot { margin-top: auto; font-size: var(--t-sm); color: var(--muted); }
 .panel__head { display: flex; justify-content: space-between; align-items: center; padding: 20px 22px; border-bottom: 1px solid var(--line); }
 .panel__head h2 { margin: 0; font-size: 1.1rem; }
@@ -294,7 +298,7 @@ main { min-height: 60vh; }
 .about__people a:hover { color: var(--muted); }
 .about__map { margin-bottom: 40px; }
 .about__mapHead { display: flex; justify-content: space-between; align-items: end; gap: 16px; margin-bottom: 16px; }
-.about__mapHead h2 { margin: 0; font-family: var(--display); font-stretch: 125%; font-size: clamp(1.3rem, 1rem + 1vw, 1.8rem); font-weight: 800; text-transform: uppercase; line-height: 1; }
+.about__mapHead h2 { margin: 0; font-family: var(--display); -webkit-text-stroke: var(--display-stroke); paint-order: stroke fill; font-stretch: 125%; font-size: clamp(1.3rem, 1rem + 1vw, 1.8rem); font-weight: 800; text-transform: uppercase; line-height: 1; }
 .about__map iframe { display: block; width: 100%; height: clamp(280px, 40vw, 420px); border: 0; border-radius: var(--r); background: var(--well); filter: grayscale(.55); transition: filter .3s; }
 .about__map iframe:hover { filter: none; }
 
@@ -322,11 +326,11 @@ main { min-height: 60vh; }
 .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: #fff; }
 .stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 24px; margin-bottom: 40px; }
 .stat span { display: block; font-size: var(--t-sm); color: var(--muted); }
-.stat strong { display: block; font-family: var(--display); font-stretch: 125%; font-size: clamp(1.3rem, 1rem + 1.2vw, 2rem); font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.stat strong { display: block; font-family: var(--display); -webkit-text-stroke: var(--display-stroke); paint-order: stroke fill; font-stretch: 125%; font-size: clamp(1.3rem, 1rem + 1.2vw, 2rem); font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
 
 /* ---------- profile ---------- */
 .prof { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 24px; margin-bottom: 36px; }
-.prof__avatar { flex: none; display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: #fff; color: var(--dark); font-family: var(--display); font-stretch: 125%; font-size: 1.6rem; font-weight: 800; }
+.prof__avatar { flex: none; display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: #fff; color: var(--dark); font-family: var(--display); -webkit-text-stroke: var(--display-stroke); paint-order: stroke fill; font-stretch: 125%; font-size: 1.6rem; font-weight: 800; }
 .prof__who { flex: 1; min-width: 220px; }
 .page .prof__who h1 { margin: 0 0 6px; font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.4rem); }
 .prof__who p { margin: 0; color: var(--muted); font-size: var(--t-sm); }

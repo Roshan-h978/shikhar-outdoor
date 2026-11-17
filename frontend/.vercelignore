@@ -1,0 +1,7 @@
+# Never upload local env files or tokens to Vercel; settings live in the Vercel dashboard.
+.env
+.env.*
+!.env.example
+.vercel
+node_modules
+dist
