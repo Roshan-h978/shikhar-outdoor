@@ -158,7 +158,7 @@ export async function http(path, { method = "GET", body, form, retry = true, aut
   try { text = await res.text(); } catch (e) { throw unreachable(e); }
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-  if (res.status === 403 && data?.code === "mfa_required" && sent) {
+  if (res.status === 403 && (data?.code === "mfa_required" || data?.code === "google_required") && sent) {
     tokens.clear();
     window.dispatchEvent(new Event("auth:expired"));
   }

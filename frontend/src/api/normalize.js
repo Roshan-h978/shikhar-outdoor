@@ -82,6 +82,8 @@ export function userFromApi(u) {
     isAdmin: u.role === "admin" || !!u.is_staff || !!u.is_superuser,
     mfaEnabled: !!u.mfa_enabled,
     mfaRequired: !!u.mfa_required,
+    // true/false only when the server judged this very session; null when unknown.
+    sessionVerified: u.session_verified ?? null,
   };
 }
 

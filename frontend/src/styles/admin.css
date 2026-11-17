@@ -197,3 +197,7 @@ body:has(.dash) .hdr, body:has(.dash) .ftr { display: none; }
 }
 
 .tstep__codes .btn { justify-self: start; }
+
+.tstep__note { margin: 0; font-size: var(--t-sm); max-width: 60ch; }
+.google-gate h2 { font-size: 1.15rem; }
+.google-gate p { max-width: 60ch; margin: -4px 0 18px; font-size: var(--t-sm); }

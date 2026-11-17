@@ -1,3 +1,4 @@
+import { sized, srcSet } from "../lib/img";
 import { Link } from "react-router-dom";
 import { date } from "../lib/format";
 import "../styles/blog.css";
@@ -5,7 +6,7 @@ import "../styles/blog.css";
 export const readingTime = (text) => Math.max(1, Math.round(text.trim().split(/\s+/).length / 200));
 
 export function BlogCover({ post }) {
-  return post.cover ? <img src={post.cover} alt="" loading="lazy" decoding="async" /> : <span className="blogcover" aria-hidden="true" />;
+  return post.cover ? <img src={sized(post.cover, 960)} srcSet={srcSet(post.cover, 1280)} sizes="(max-width: 860px) 100vw, 33vw" alt="" loading="lazy" decoding="async" /> : <span className="blogcover" aria-hidden="true" />;
 }
 
 export default function BlogCard({ post, featured }) {

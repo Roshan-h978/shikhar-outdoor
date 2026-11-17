@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../state/auth";
 import { useCatalog } from "../state/catalog";
 import { useToast } from "../state/toast";
@@ -15,6 +15,7 @@ import { AuthUnavailable, PageSkeleton } from "../components/PageState";
 import { resolveLook } from "../components/ShopTheLook";
 import { COLORS } from "../data/catalog";
 import { money, date } from "../lib/format";
+import { sized } from "../lib/img";
 import "../styles/admin.css";
 
 const MAX_PHOTO = 5 * 1024 * 1024;
@@ -104,7 +105,7 @@ function HeroEditor() {
         <div className="herogrid">
           {images.map((img, i) => (
             <figure key={img.id}>
-              <img src={img.url} alt={`Picture ${i + 1}`} />
+              <img src={sized(img.url, 640)} alt={`Picture ${i + 1}`} loading="lazy" />
               <figcaption><span>{i + 1}</span><button onClick={() => remove(img.id)}>Remove</button></figcaption>
             </figure>
           ))}
@@ -206,7 +207,7 @@ function ProductEditor({ product, onClose, onSaved, taxonomy, goToCategories }) 
         </div>
         <label className="field"><span>Details, one per line</span><textarea className="textarea" value={f.features} onChange={set("features")} /></label>
         <div className="field"><span>Photos</span>
-          {images.length > 0 && <div className="imgs">{images.map((i) => <figure key={i.id}><img src={i.url} alt="" /><button type="button" onClick={() => removeImage(i)} aria-label="Remove photo">×</button></figure>)}</div>}
+          {images.length > 0 && <div className="imgs">{images.map((i) => <figure key={i.id}><img src={sized(i.url, 320)} alt="" loading="lazy" /><button type="button" onClick={() => removeImage(i)} aria-label="Remove photo">×</button></figure>)}</div>}
           <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => setFiles([...e.target.files])} />
           <small>JPG, PNG or WebP up to 5 MB. The first photo becomes the main image.</small>
         </div>
@@ -284,6 +285,7 @@ function LookEditor({ look, products, onClose, onSaved }) {
 export default function Admin() {
   const { user, ready, authError, logout } = useAuth();
   const { products, taxonomy, reload } = useCatalog();
+  const navigate = useNavigate();
   const toast = useToast();
   const [tab, setTab] = useState("Overview");
   const [orders, setOrders] = useState([]);
@@ -302,7 +304,8 @@ export default function Admin() {
     if (l.status === "fulfilled") setLooks(l.value);
     if (c.status === "fulfilled") setCustomers(c.value);
   }, [toast]);
-  const gated = !!(user?.isAdmin && user.mfaRequired && !user.mfaEnabled);
+  // An admin session that didn't come through Google (or the authenticator code) can't open the panel.
+  const gated = !!(user?.isAdmin && user.mfaRequired && user.sessionVerified === false);
   useEffect(() => { if (user?.isAdmin && !gated) load(); }, [user, gated, load]);
   useEffect(() => {
     if (!user?.isAdmin || gated) return undefined;
@@ -331,8 +334,14 @@ export default function Admin() {
       <div className="dash dash--gate">
         <section className="dash__main">
           <header className="dash__top"><Link to="/" className="dash__logo"><Logo /></Link><span className="dash__me"><i aria-hidden="true">{(user.firstName?.[0] || user.name[0]).toUpperCase()}</i>{user.email}</span></header>
-          <AdminSecurity gate />
-          <button className="link" onClick={() => { logout(); toast("Signed out."); }}>Sign out</button>
+          <section className="dash__card google-gate">
+            <h2>Sign in with Google to open the admin panel</h2>
+            <p className="muted">To keep the shop safe, admins sign in with Google only. Google's 2-Step Verification then sends a code or a prompt to your phone.</p>
+            <div className="tstep__row">
+              <button className="btn" onClick={() => { logout(); navigate("/login?next=/admin"); }}>Sign in with Google</button>
+              <a className="btn btn--line" href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noreferrer">Turn on Google 2-Step Verification</a>
+            </div>
+          </section>
         </section>
       </div>
     );

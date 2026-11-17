@@ -1,3 +1,4 @@
+import { sized } from "../lib/img";
 import { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useCart } from "../state/cart";
@@ -8,7 +9,7 @@ import { FREE_SHIPPING_OVER } from "../data/catalog";
 export function CartLine({ item, onQty, onRemove, compact, atLimit }) {
   return (
     <div className="line">
-      <div className="line__img">{item.image ? <img src={item.image} alt="" /> : <span className="nophoto" />}</div>
+      <div className="line__img">{item.image ? <img src={sized(item.image, 320)} alt="" loading="lazy" decoding="async" /> : <span className="nophoto" />}</div>
       <div>
         <div className="line__name">{item.name}</div>
         <div className="line__meta">Size {item.size}{item.color ? `, ${item.color.name}` : ""}{compact ? `, qty ${item.qty}` : ""}</div>

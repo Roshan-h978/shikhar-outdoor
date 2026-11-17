@@ -4,6 +4,7 @@ import Price from "./Price";
 import { useCart } from "../state/cart";
 import { useToast } from "../state/toast";
 import { money, productPath } from "../lib/format";
+import { sized, srcSet } from "../lib/img";
 
 // Resolve a look's pieces against the live catalogue.
 export function resolveLook(look, products) {
@@ -31,7 +32,7 @@ export default function ShopTheLook({ look, products }) {
   return (
     <article className="look">
       <div className="look__fig">
-        {look.photo ? <img src={look.photo} alt={`Model wearing the ${look.title} look`} /> : <Media product={pieces[0].product} alt="" />}
+        {look.photo ? <img src={sized(look.photo, 960)} srcSet={srcSet(look.photo, 1280)} sizes="(max-width: 860px) 100vw, 45vw" alt={`Model wearing the ${look.title} look`} loading="lazy" decoding="async" /> : <Media product={pieces[0].product} alt="" />}
       </div>
       <div>
         <h3 className="look__title">{look.title}</h3>
@@ -39,7 +40,7 @@ export default function ShopTheLook({ look, products }) {
         <ul className="look__pieces">
           {pieces.map(({ product, color }) => (
             <li key={product.id} className="piece">
-              <Link to={productPath(product)} className="piece__img" tabIndex={-1} aria-hidden="true"><Media product={product} alt="" /></Link>
+              <Link to={productPath(product)} className="piece__img" tabIndex={-1} aria-hidden="true"><Media product={product} alt="" sizes="96px" /></Link>
               <div className="piece__label">
                 <Link to={productPath(product)}>{product.name}<small>{color.name}{product.stock <= 0 ? ", sold out" : ""}</small></Link>
               </div>

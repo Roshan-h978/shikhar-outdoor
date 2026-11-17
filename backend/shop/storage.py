@@ -42,6 +42,42 @@ def shrink_image(data, name):
         return data
 
 
+RESPONSIVE_WIDTHS = (320, 640, 960, 1280, 1920)
+
+
+def variant_for(row, width):
+    """A WebP copy of an image row at most `width` pixels wide, made once and stored.
+
+    Returns the original row when it is already that small. Variant names end in
+    "@<width>.webp" and are deleted along with the original.
+    """
+    from django.db import IntegrityError, transaction
+    from .models import StoredFile
+
+    name = f"{row.name}@{width}.webp"
+    found = StoredFile.objects.filter(name=name).only("content", "content_type", "size", "created_at").first()
+    if found:
+        return found
+    try:
+        with Image.open(io.BytesIO(bytes(row.content))) as img:
+            if img.width <= width:
+                return row
+            img = ImageOps.exif_transpose(img)
+            img.thumbnail((width, width * 4))
+            out = io.BytesIO()
+            img.convert("RGBA" if img.mode in ("RGBA", "LA", "P") else "RGB").save(out, "WEBP", quality=80, method=4)
+    except Exception:
+        return row
+    data = out.getvalue()
+    if len(data) >= row.size:
+        return row  # a smaller copy that isn't smaller is pointless
+    try:
+        with transaction.atomic():
+            return StoredFile.objects.create(name=name, content=data, content_type="image/webp", size=len(data))
+    except IntegrityError:  # another request made it first
+        return StoredFile.objects.get(name=name)
+
+
 @deconstructible
 class DatabaseStorage(Storage):
     """A Django storage backend whose files are rows in shop.StoredFile."""
@@ -67,7 +103,9 @@ class DatabaseStorage(Storage):
 
     def delete(self, name):
         if name:
+            # The file and every resized copy of it.
             self._model().objects.filter(name=name).delete()
+            self._model().objects.filter(name__startswith=f"{name}@").delete()
 
     def size(self, name):
         return self._model().objects.only("size").get(name=name).size

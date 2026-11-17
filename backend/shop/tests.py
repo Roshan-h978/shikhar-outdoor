@@ -1761,16 +1761,16 @@ class TwoStepTests(ShopTestCase):
         self.assertEqual(r.data["code"], "mfa_required")
 
     @REQUIRE_MFA
-    def test_admins_must_set_it_up_when_required(self):
+    def test_admin_session_without_google_cannot_use_admin(self):
         r = self.client_for(self.admin_user).get("/api/users/")
         self.assertEqual(r.status_code, 403)
-        self.assertEqual(r.data["code"], "mfa_setup_required")
-        # but they can reach the setup itself, and customers are unaffected
+        self.assertEqual(r.data["code"], "google_required")
+        # the optional authenticator setup stays reachable, and customers are unaffected
         self.assertEqual(self.client_for(self.admin_user).post("/api/mfa/setup/").status_code, 200)
         self.assertEqual(self.client_for(self.alice).get("/api/orders/").status_code, 200)
         profile = self.client_for(self.admin_user).get("/api/profile/").data
         self.assertTrue(profile["mfa_required"])
-        self.assertFalse(profile["mfa_enabled"])
+        self.assertFalse(profile["session_verified"])
 
     @REQUIRE_MFA
     def test_full_admin_flow_when_required(self):
@@ -1842,7 +1842,130 @@ class DjangoAdminTwoStepTests(ShopTestCase):
     def test_admin_site_refuses_admins_without_two_step_when_required(self):
         r = self.client.post(self.url, {"username": "root", "password": PASSWORD})
         self.assertNotIn("_auth_user_id", self.client.session)
-        self.assertContains(r, "Set up two-step sign-in")
+        self.assertContains(r, "needs an authenticator app")
 
     def test_login_page_shows_the_code_box(self):
         self.assertContains(self.client.get(self.url), 'name="otp_token"')
+
+
+
+# ── Admins sign in with Google: Google's 2-Step Verification is the second step ──
+
+@REQUIRE_MFA
+class GoogleAdminSignInTests(ShopTestCase):
+    def setUp(self):
+        super().setUp()
+        self.admin_user.email_verified = True
+        self.admin_user.save()
+
+    def test_google_sign_in_opens_the_admin_panel(self):
+        r = self.google_login(self.admin_user.email)
+        self.assertEqual(r.status_code, 200)
+        admin = self.with_token(r.data["access"])
+        self.assertEqual(admin.get("/api/users/").status_code, 200)
+        self.assertTrue(admin.get("/api/profile/").data["session_verified"])
+
+    def test_google_session_survives_a_token_refresh(self):
+        r = self.google_login(self.admin_user.email)
+        new = APIClient().post("/api/token/refresh/", {"refresh": r.data["refresh"]}, format="json").data
+        self.assertEqual(self.with_token(new["access"]).get("/api/users/").status_code, 200)
+
+    def test_admins_cannot_sign_in_with_a_password(self):
+        r = APIClient().post("/api/login/", {"username": self.admin_user.email, "password": PASSWORD}, format="json")
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.data["code"], "google_required")
+        self.assertNotIn("access", r.data)
+        self.assertTrue(AuditLog.objects.filter(action="auth.login", success=False, details__reason="admin_must_use_google").exists())
+
+    def test_wrong_password_for_an_admin_still_counts_towards_lockout(self):
+        for _ in range(security.LOGIN_LOCKOUT_ATTEMPTS):
+            APIClient().post("/api/login/", {"username": self.admin_user.email, "password": "nope"}, format="json")
+        r = APIClient().post("/api/login/", {"username": self.admin_user.email, "password": PASSWORD}, format="json")
+        self.assertEqual(r.status_code, 429)
+
+    def test_customers_still_sign_in_with_passwords(self):
+        r = APIClient().post("/api/login/", {"username": self.alice.email, "password": PASSWORD}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("access", r.data)
+
+    def test_customer_google_session_gets_no_admin_power(self):
+        self.alice.email_verified = True
+        self.alice.save()
+        r = self.google_login(self.alice.email)
+        self.assertEqual(self.with_token(r.data["access"]).get("/api/users/").status_code, 403)
+
+    def test_an_admin_with_the_authenticator_still_needs_the_code_after_google(self):
+        secret = pyotp.random_base32()
+        self.admin_user.totp_secret = secret
+        self.admin_user.save()
+        r = self.google_login(self.admin_user.email)
+        self.assertTrue(r.data["mfa_required"])
+        self.assertNotIn("access", r.data)
+
+    def test_forged_token_claim_is_rejected(self):
+        from rest_framework_simplejwt.tokens import AccessToken
+        token = AccessToken.for_user(self.admin_user)
+        token["mfa"] = True
+        forged = str(token)[:-4] + ("AAAA" if not str(token).endswith("AAAA") else "BBBB")
+        self.assertEqual(self.with_token(forged).get("/api/users/").status_code, 401)
+
+
+
+# ── Resized image copies (?w=) ──
+
+@DB_STORAGE
+class ResizedImageTests(ShopTestCase):
+    def upload_big(self):
+        big = io.BytesIO()
+        Image.effect_noise((1600, 2000), 60).convert("RGB").save(big, "JPEG", quality=90)
+        f = SimpleUploadedFile("big.jpg", big.getvalue(), content_type="image/jpeg")
+        r = self.client_for(self.admin_user).post(f"/api/products/{self.product.pk}/images/", {"images": [f]})
+        self.assertEqual(r.status_code, 201)
+        return r.data[0]["image"].split("/media/", 1)[1]
+
+    def test_small_copy_is_webp_smaller_and_kept(self):
+        name = self.upload_big()
+        r = serve_media(_RF().get(f"/media/{name}?w=640"), name)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r["Content-Type"], "image/webp")
+        with Image.open(io.BytesIO(r.content)) as img:
+            self.assertEqual(img.width, 640)
+        self.assertLess(len(r.content), StoredFile.objects.get(name=name).size)
+        serve_media(_RF().get(f"/media/{name}?w=640"), name)
+        self.assertEqual(StoredFile.objects.filter(name__startswith=f"{name}@").count(), 1)  # made once
+
+    def test_odd_sizes_and_direct_variant_names_are_refused(self):
+        from django.http import Http404
+        name = self.upload_big()
+        for bad in ("123", "abc", "99999", "-1"):
+            with self.assertRaises(Http404):
+                serve_media(_RF().get(f"/media/{name}?w={bad}"), name)
+        serve_media(_RF().get(f"/media/{name}?w=320"), name)
+        with self.assertRaises(Http404):
+            serve_media(_RF().get("/"), f"{name}@320.webp")
+
+    def test_asking_for_a_bigger_size_returns_the_original(self):
+        name = self.upload_big()
+        r = serve_media(_RF().get(f"/media/{name}?w=1920"), name)
+        self.assertEqual(r["Content-Type"], "image/jpeg")
+
+    def test_copies_are_deleted_with_the_product(self):
+        name = self.upload_big()
+        serve_media(_RF().get(f"/media/{name}?w=320"), name)
+        serve_media(_RF().get(f"/media/{name}?w=640"), name)
+        self.client_for(self.admin_user).delete(f"/api/products/{self.product.pk}/")
+        self.assertEqual(StoredFile.objects.count(), 0)
+
+
+class QueryCountTests(ShopTestCase):
+    def test_product_list_query_count_does_not_grow_with_products(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        with CaptureQueriesContext(connection) as few:
+            APIClient().get("/api/products/")
+        for i in range(10):
+            p = Product.objects.create(name=f"P{i}", section=self.section, category=self.category, price="10", stock=1)
+            ProductImage.objects.create(product=p, image=f"products/x{i}.png")
+        with CaptureQueriesContext(connection) as many:
+            APIClient().get("/api/products/")
+        self.assertEqual(len(few), len(many))

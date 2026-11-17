@@ -18,17 +18,17 @@ def session_passed_mfa(request):
 def admin_mfa_problem(request):
     """Why this admin session may not use admin features yet, or None if it may.
 
-    An admin with two-step on must have signed in with a code. An admin without it
-    must set it up first, when REQUIRE_ADMIN_MFA is on (the default in production).
+    A strong admin session is one that signed in with Google (Google's own 2-Step
+    Verification sends the code to the admin's phone) or with the optional
+    authenticator code. When REQUIRE_ADMIN_MFA is on (the default in production),
+    admin features need a strong session; a password alone is never enough.
     """
     from .mfa import mfa_required_for
     user = request.user
-    if user.mfa_enabled:
-        if not session_passed_mfa(request):
-            return {"detail": "Sign in again with your authenticator code.", "code": "mfa_required"}
-        return None
-    if mfa_required_for(user):
-        return {"detail": "Set up two-step sign-in to use the admin panel.", "code": "mfa_setup_required"}
+    if user.mfa_enabled and not session_passed_mfa(request):
+        return {"detail": "Sign in again with your authenticator code.", "code": "mfa_required"}
+    if mfa_required_for(user) and not session_passed_mfa(request):
+        return {"detail": "Admins sign in with Google. Sign out, then use 'Sign in with Google'.", "code": "google_required"}
     return None
 
 

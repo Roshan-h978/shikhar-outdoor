@@ -62,7 +62,7 @@ function CodeForm({ label, button, danger, onSubmit, allowRecovery }) {
 }
 
 // Admin › Security: two-step sign-in with an authenticator app.
-export default function AdminSecurity({ gate = false }) {
+export default function AdminSecurity() {
   const { user, setSessionUser } = useAuth();
   const toast = useToast();
   const [status, setStatus] = useState(null);
@@ -81,7 +81,7 @@ export default function AdminSecurity({ gate = false }) {
   const enable = async (code) => {
     const r = await api.mfaEnable(code);
     setSetup(null); setCodes(r.recoveryCodes); setPendingUser(r.user);
-    toast("Two-step sign-in is on.");
+    toast("Authenticator app is on.");
   };
   // Keep showing the codes until they're saved; then let the admin panel open.
   const [pendingUser, setPendingUser] = useState(null);
@@ -92,18 +92,29 @@ export default function AdminSecurity({ gate = false }) {
 
   return (
     <div className="tstep">
-      {gate && (
-        <div className="tstep__gate">
-          <b>One more step to open the admin panel</b>
-          <span>To keep the shop safe, every admin signs in with a code from their phone as well as Google or a password. It takes about two minutes.</span>
+      <section className="dash__card">
+        <div className="tstep__head">
+          <div>
+            <h2>Admin sign-in: Google</h2>
+            <p className="muted">Admins sign in with Google only, never a password. With 2-Step Verification on your Google account, Google sends a code or a “Is it you?” prompt to your phone each time, so someone with your password alone can't get in.</p>
+          </div>
+          <span className="pill pill--ok">On</span>
         </div>
-      )}
+        <ul className="tstep__facts">
+          <li><span>Admin account</span><b>{user.email}</b></li>
+          <li><span>Second step</span><b>Google 2-Step Verification</b></li>
+        </ul>
+        <div className="tstep__row">
+          <a className="btn" href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noreferrer">Check Google 2-Step Verification</a>
+        </div>
+        <p className="muted tstep__note">Make sure it says <b>On</b> there, with your phone as the second step. Google handles the codes; there's nothing else to set up here.</p>
+      </section>
 
       <section className="dash__card">
         <div className="tstep__head">
           <div>
-            <h2>Two-step sign-in</h2>
-            <p className="muted">After Google or your password, you also enter a 6-digit code from an authenticator app on your phone. Someone with your password alone can't get in.</p>
+            <h2>Authenticator app (optional extra)</h2>
+            <p className="muted">Not needed. Only if you want a second code from an app like Google Authenticator on top of Google's own check.</p>
           </div>
           <span className={`pill ${status.enabled ? "pill--ok" : "pill--bad"}`}>{status.enabled ? "On" : "Off"}</span>
         </div>
@@ -154,11 +165,9 @@ export default function AdminSecurity({ gate = false }) {
             )}
             {mode === "off" && (
               <>
-                <p className="muted">{status.required
-                  ? "Admins must use two-step sign-in, so you'll set it up again straight away. Use this to move to a new phone."
-                  : "Two-step sign-in will be switched off for your account."}</p>
+                <p className="muted">The extra authenticator code will be switched off. You'll still sign in with Google.</p>
                 <CodeForm label="Code from the app, or a recovery code" button="Turn off" danger allowRecovery
-                  onSubmit={async (c) => { const u = await api.mfaDisable(c); setMode(null); setSessionUser(u); toast("Two-step sign-in is off."); refresh(); }} />
+                  onSubmit={async (c) => { const u = await api.mfaDisable(c); setMode(null); setSessionUser(u); toast("Authenticator app switched off."); refresh(); }} />
                 <button type="button" className="link" onClick={() => setMode(null)}>Cancel</button>
               </>
             )}

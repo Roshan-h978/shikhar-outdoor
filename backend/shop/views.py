@@ -89,10 +89,19 @@ def serve_media(request, name):
     from django.http import Http404, HttpResponse
     from django.utils.http import http_date
     from .models import StoredFile
+    from .storage import RESPONSIVE_WIDTHS, variant_for
 
+    if "@" in name:  # variants are only reachable through ?w=, never by their stored name
+        raise Http404("No such file.")
     row = StoredFile.objects.filter(name=name).only("content", "content_type", "size", "created_at").first()
     if row is None or row.content_type not in SERVABLE_MEDIA:
         raise Http404("No such file.")
+    # ?w=640 serves a smaller WebP copy for small screens and cards (made once, then kept).
+    width = request.GET.get("w")
+    if width:
+        if not width.isdigit() or int(width) not in RESPONSIVE_WIDTHS:
+            raise Http404("No such size.")
+        row = variant_for(row, int(width))
     etag = f'"{row.pk}-{row.size}"'
     if request.headers.get("If-None-Match") == etag:
         response = HttpResponse(status=304)
@@ -218,6 +227,9 @@ class LoginView(APIView):
             audit(request, "auth.login", success=False, identifier=identifier, reason="invalid")
             raise
         user = serializer.validated_data["user"]
+        if mfa.mfa_required_for(user) and not user.mfa_enabled:
+            audit(request, "auth.login", user=user, target=f"user:{user.pk}", success=False, reason="admin_must_use_google")
+            return error_response("Admins sign in with Google. Use 'Sign in with Google' above.", 403, "google_required")
         if user.mfa_enabled:
             audit(request, "auth.login", user=user, target=f"user:{user.pk}", step="password_ok_code_needed")
             return Response({"mfa_required": True, "mfa_token": mfa.challenge_for(user, "password")})
@@ -322,7 +334,7 @@ class GoogleLoginView(APIView):
             return Response({"mfa_required": True, "mfa_token": mfa.challenge_for(user, "google")})
         update_last_login(None, user)
         audit(request, "auth.google_login", user=user, target=f"user:{user.pk}")
-        return Response(tokens_for(user))
+        return Response(tokens_for(user, mfa=is_shop_admin(user)))
 
 
 # ── Profile ───────────────────────────────────────────────

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { sized, srcSet } from "../lib/img";
 
 const HOLD = 6000; // ms each picture stays on screen
 
@@ -8,6 +9,7 @@ export default function HeroSlides({ images }) {
   const [previous, setPrevious] = useState(null);
   const [paused, setPaused] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
   const touchX = useRef(null);
+  const seen = useRef(new Set()); // slides already fetched stay in the page
   const many = images.length > 1;
 
   const go = (next) => {
@@ -33,9 +35,15 @@ export default function HeroSlides({ images }) {
   return (
     <>
       <div className="slides" onTouchStart={(e) => { touchX.current = e.touches[0].clientX; }} onTouchEnd={swipeEnd}>
-        {images.map((img, i) => (
-          <img key={img.id} src={img.url} alt="" className={`slide ${i === index ? "is-on" : i === previous ? "is-off" : ""}`} fetchPriority={i === 0 ? "high" : "low"} />
-        ))}
+        {images.map((img, i) => {
+          const near = i === index || i === previous || i === (index + 1) % images.length;
+          if (!near && !seen.current.has(i)) return null; // not needed yet: don't download it
+          seen.current.add(i);
+          return (
+            <img key={img.id} src={sized(img.url, 1920)} srcSet={srcSet(img.url)} sizes="100vw" alt="" decoding="async"
+              className={`slide ${i === index ? "is-on" : i === previous ? "is-off" : ""}`} fetchPriority={i === index ? "high" : "low"} />
+          );
+        })}
       </div>
       {many && (
         <div className="slidebar">

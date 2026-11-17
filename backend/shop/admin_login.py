@@ -28,5 +28,7 @@ class TwoStepAdminLoginForm(AdminAuthenticationForm):
                 raise ValidationError("Enter the 6-digit code from your authenticator app (or a recovery code).", code="bad_code")
             mfa.clear_failures(user)
         elif mfa.mfa_required_for(user):
-            raise ValidationError("Set up two-step sign-in in the shop admin first, then come back here.", code="mfa_setup_required")
+            raise ValidationError(
+                "This page needs an authenticator app. Use the shop admin (Sign in with Google) instead, "
+                "or turn on the authenticator in Admin > Security.", code="mfa_setup_required")
         return cleaned

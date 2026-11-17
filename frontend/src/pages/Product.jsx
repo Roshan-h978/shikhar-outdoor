@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import Media from "../components/Media";
+import { sized } from "../lib/img";
 import Price from "../components/Price";
 import ProductCard from "../components/ProductCard";
 import { useCatalog } from "../state/catalog";
@@ -167,11 +168,11 @@ export default function Product() {
 
           <div className="pdp__media">
             <div className="pdp__main">
-              <Media product={product} index={view} />
+              <Media product={product} index={view} sizes="(max-width: 860px) 100vw, 40vw" eager={view === 0} />
             </div>
             {thumbs.length > 1 && (
               <div className="pdp__thumbs">
-                {thumbs.map((src, i) => <button key={src} className="thumb" aria-pressed={i === view} onClick={() => setView(i)} aria-label={`View ${i + 1}`}><img src={src} alt="" /></button>)}
+                {thumbs.map((src, i) => <button key={src} className="thumb" aria-pressed={i === view} onClick={() => setView(i)} aria-label={`View ${i + 1}`}><img src={sized(src, 320)} alt="" loading="lazy" decoding="async" /></button>)}
               </div>
             )}
             <p className="pdp__made"><b>Made in Nepal</b> Sent from Kathmandu in 1–2 days</p>

@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
 import BlogCard, { readingTime } from "../components/BlogCard";
 import { date } from "../lib/format";
+import { sized, srcSet } from "../lib/img";
 
 // A line starting with "## " is a heading; blank lines separate paragraphs.
 function Body({ text }) {
@@ -39,7 +40,7 @@ export default function BlogPost() {
           <p>{date(post.date)} · {readingTime(post.content)} min read{post.published ? "" : " · Draft"}</p>
         </div>
       </header>
-      {post.cover && <div className="post__cover"><img src={post.cover} alt="" /></div>}
+      {post.cover && <div className="post__cover"><img src={sized(post.cover, 1280)} srcSet={srcSet(post.cover)} sizes="100vw" alt="" fetchPriority="high" /></div>}
       <div className="post__inner post__text">
         {post.excerpt && <p className="post__lead">{post.excerpt}</p>}
         <Body text={post.content} />
