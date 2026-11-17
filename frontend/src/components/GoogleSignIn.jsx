@@ -39,7 +39,7 @@ export default function GoogleSignIn({ text = "continue_with" }) {
       if (!box.current || !window.google) return;
       const width = Math.max(220, Math.min(400, Math.round(box.current.parentElement.clientWidth)));
       box.current.innerHTML = "";
-      window.google.accounts.id.renderButton(box.current, { type: "standard", theme: "outline", size: "large", shape: "pill", text, logo_alignment: "left", width });
+      window.google.accounts.id.renderButton(box.current, { type: "standard", theme: "outline", size: "large", shape: "pill", text, logo_alignment: "left", width, locale: "en" }); // the shop is in English
     };
     loadGoogle().then(() => { if (alive) { setState("ready"); draw(); } }).catch(() => alive && setState("error"));
     const ro = new ResizeObserver(() => draw());
