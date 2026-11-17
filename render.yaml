@@ -11,7 +11,7 @@ services:
     runtime: python
     plan: free
     rootDir: backend
-    buildCommand: ./build.sh && python manage.py createcachetable
+    buildCommand: ./build.sh
     startCommand: gunicorn shikharOutdoor.wsgi:application --workers 2 --timeout 60
     healthCheckPath: /api/health/
     envVars:
@@ -28,7 +28,9 @@ services:
       - key: ALLOWED_HOSTS
         sync: false   # e.g. api.shikharoutdoor.com (Render's own hostname is added automatically)
       - key: CORS_ALLOWED_ORIGINS
-        sync: false   # e.g. https://shikharoutdoor.com,https://shikhar-outdoor.vercel.app
+        value: https://shikharoutdoor.vercel.app   # add your own domain here later, comma separated
+      - key: ADMIN_URL
+        sync: false   # e.g. manage-7f3k2/ — a hard-to-guess path for the Django admin
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: R2_ACCOUNT_ID
