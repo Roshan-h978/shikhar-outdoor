@@ -305,6 +305,18 @@ class SupportMessage(models.Model):
         ordering: ClassVar[list[str]] = ['created_at', 'id']
 
 
+class StoredFile(models.Model):
+    """An uploaded file kept in the database (see shop/storage.py)."""
+    name         = models.CharField(max_length=255, unique=True)
+    content      = models.BinaryField()
+    content_type = models.CharField(max_length=100)
+    size         = models.PositiveIntegerField()
+    created_at   = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.name
+
+
 class AuditLog(models.Model):
     """An append-only record of sign-ins and admin changes. Never edited through the app."""
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)

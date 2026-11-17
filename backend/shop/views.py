@@ -75,6 +75,37 @@ def health(request):
     return JsonResponse({"status": "ok"})
 
 
+SERVABLE_MEDIA = {"image/jpeg", "image/png", "image/webp"}
+
+
+def serve_media(request, name):
+    """Serve an uploaded image kept in the database (production storage).
+
+    Only real image types are served, with a locked-down policy, so an upload
+    can never be turned into a page that runs scripts on this domain.
+    """
+    from django.http import Http404, HttpResponse
+    from django.utils.http import http_date
+    from .models import StoredFile
+
+    row = StoredFile.objects.filter(name=name).only("content", "content_type", "size", "created_at").first()
+    if row is None or row.content_type not in SERVABLE_MEDIA:
+        raise Http404("No such file.")
+    etag = f'"{row.pk}-{row.size}"'
+    if request.headers.get("If-None-Match") == etag:
+        response = HttpResponse(status=304)
+    else:
+        response = HttpResponse(bytes(row.content), content_type=row.content_type)
+        response["Content-Length"] = str(row.size)
+    # Names are random and never reused, so browsers and Cloudflare may keep them for a year.
+    response["Cache-Control"] = "public, max-age=31536000, immutable"
+    response["ETag"] = etag
+    response["Last-Modified"] = http_date(row.created_at.timestamp())
+    response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    response["Cross-Origin-Resource-Policy"] = "cross-origin"  # the shop site lives on another domain
+    return response
+
+
 def tokens_for(user):
     refresh = RefreshToken.for_user(user)
     return {"refresh": str(refresh), "access": str(refresh.access_token), "user": UserSerializer(user).data}

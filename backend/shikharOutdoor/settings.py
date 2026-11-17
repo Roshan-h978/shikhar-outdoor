@@ -115,9 +115,13 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
-# Media (product photos, look photos).
-# Locally: saved to ./media. In production set R2_* (Cloudflare R2) so uploads
-# survive redeploys — Render's disk is wiped on every deploy.
+# Media (product photos, look photos, blog covers, home slider).
+# Where uploads live, in order of preference:
+#   R2_* set           -> Cloudflare R2 (best for many photos)
+#   otherwise, live    -> the database (shop/storage.py); Render's disk is wiped on restart
+#   otherwise, DEBUG   -> ./media on this computer
+# MEDIA_STORAGE=db|files overrides the choice.
+MEDIA_STORAGE = os.getenv("MEDIA_STORAGE", "").strip() or ("files" if DEBUG else "db")
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
@@ -142,7 +146,7 @@ if os.getenv("R2_BUCKET"):
     }
 else:
     STORAGES = {
-        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "default": {"BACKEND": "shop.storage.DatabaseStorage" if MEDIA_STORAGE == "db" else "django.core.files.storage.FileSystemStorage"},
         "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage" if not DEBUG else "django.contrib.staticfiles.storage.StaticFilesStorage"},
     }
 

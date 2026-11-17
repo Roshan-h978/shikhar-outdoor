@@ -1474,3 +1474,80 @@ class AdminDeletionRulesTests(ShopTestCase):
     def test_overlong_sub_section_is_rejected_not_a_500(self):
         r = self.client_for(self.admin_user).patch(f"/api/products/{self.product.pk}/", {"sub_section": "x" * 300}, format="json")
         self.assertEqual(r.status_code, 400)
+
+# ── Images kept in the database (production storage) ──
+
+from django.test import RequestFactory as _RF  # noqa: E402
+
+from .models import HeroImage, StoredFile  # noqa: E402
+from .storage import DatabaseStorage, shrink_image  # noqa: E402
+from .views import serve_media  # noqa: E402
+
+DB_STORAGE = override_settings(STORAGES={
+    "default": {"BACKEND": "shop.storage.DatabaseStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+})
+
+
+@DB_STORAGE
+class DatabaseImageStorageTests(ShopTestCase):
+    def upload(self, fmt="PNG"):
+        f = SimpleUploadedFile("photo.png", image_bytes(fmt), content_type="image/png")
+        return self.client_for(self.admin_user).post(f"/api/products/{self.product.pk}/images/", {"images": [f]})
+
+    def test_uploaded_product_photo_is_stored_and_served(self):
+        r = self.upload()
+        self.assertEqual(r.status_code, 201)
+        url = r.data[0]["image"]
+        name = url.split("/media/", 1)[1]
+        self.assertTrue(StoredFile.objects.filter(name=name).exists())
+        resp = serve_media(_RF().get(f"/media/{name}"), name)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp["Content-Type"], "image/png")
+        self.assertIn("immutable", resp["Cache-Control"])
+        self.assertIn("sandbox", resp["Content-Security-Policy"])
+        self.assertEqual(resp.content, bytes(StoredFile.objects.get(name=name).content))
+
+    def test_repeat_request_gets_304(self):
+        name = self.upload().data[0]["image"].split("/media/", 1)[1]
+        first = serve_media(_RF().get("/"), name)
+        again = serve_media(_RF().get("/", HTTP_IF_NONE_MATCH=first["ETag"]), name)
+        self.assertEqual(again.status_code, 304)
+
+    def test_deleting_the_product_deletes_its_photos(self):
+        self.upload()
+        self.assertEqual(StoredFile.objects.count(), 1)
+        self.client_for(self.admin_user).delete(f"/api/products/{self.product.pk}/")
+        self.assertEqual(StoredFile.objects.count(), 0)
+
+    def test_hero_image_delete_removes_bytes(self):
+        f = SimpleUploadedFile("h.jpg", image_bytes("JPEG"), content_type="image/jpeg")
+        r = self.client_for(self.admin_user).post("/api/hero-images/", {"images": [f]})
+        self.assertEqual(r.status_code, 201)
+        self.client_for(self.admin_user).delete(f"/api/hero-images/{HeroImage.objects.get().pk}/")
+        self.assertEqual(StoredFile.objects.count(), 0)
+
+    def test_non_image_rows_and_missing_names_are_not_served(self):
+        from django.http import Http404
+        StoredFile.objects.create(name="evil.html", content=b"<script>alert(1)</script>", content_type="text/html", size=25)
+        for name in ("evil.html", "nope.png"):
+            with self.assertRaises(Http404):
+                serve_media(_RF().get("/"), name)
+
+    def test_big_photos_are_shrunk_small_ones_untouched(self):
+        small = image_bytes("PNG")
+        self.assertEqual(shrink_image(small, "a.png"), small)
+        big = io.BytesIO()
+        Image.effect_noise((3000, 3000), 80).convert("RGB").save(big, "JPEG", quality=95)
+        out = shrink_image(big.getvalue(), "b.jpg")
+        self.assertLess(len(out), len(big.getvalue()))
+        with Image.open(io.BytesIO(out)) as img:
+            self.assertLessEqual(max(img.size), 2000)
+
+    def test_names_never_collide(self):
+        from django.core.files.base import ContentFile
+        s = DatabaseStorage()
+        a = s.save("products/x.png", ContentFile(image_bytes()))
+        b = s.save("products/x.png", ContentFile(image_bytes()))
+        self.assertNotEqual(a, b)
+        self.assertTrue(s.exists(a) and s.exists(b))
