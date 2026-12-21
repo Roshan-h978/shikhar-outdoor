@@ -63,14 +63,3 @@ export default function GoogleSignIn({ text = "continue_with" }) {
   return <div className="gbox"><div ref={box} className="gbox__slot" />{state === "loading" && <span className="gbtn gbtn--ghost"><GLogo /> Loading Google…</span>}</div>;
 }
 
-// One Tap prompt for signed-out visitors (home page only).
-export function GoogleOneTap() {
-  const { user, ready } = useAuth();
-  useGoogleCredential();
-  useEffect(() => {
-    if (!googleEnabled || !ready || user) return;
-    const t = setTimeout(() => { loadGoogle().then((g) => g.accounts.id.prompt()).catch(() => {}); }, 1500);
-    return () => { clearTimeout(t); window.google?.accounts?.id?.cancel(); };
-  }, [user, ready]);
-  return null;
-}
