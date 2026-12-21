@@ -22,7 +22,7 @@ from django.conf import settings
 from django.contrib.auth.models import update_last_login
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
-from django.db import IntegrityError, transaction
+from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.db.models import Sum
 from django.http import JsonResponse
 from django.utils.text import slugify
@@ -74,7 +74,13 @@ REVIEW_LIST_CAP = 100
 
 
 def health(request):
-    return JsonResponse({"status": "ok"})
+    """Up only when the database answers too, so an outage shows on Render and the pinger."""
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+    except DatabaseError:
+        return JsonResponse({"status": "error", "database": "unreachable"}, status=503)
+    return JsonResponse({"status": "ok", "database": "ok"})
 
 
 SERVABLE_MEDIA = {"image/jpeg", "image/png", "image/webp"}

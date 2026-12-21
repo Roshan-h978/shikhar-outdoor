@@ -1,0 +1,16 @@
+# Keep secrets, data and local tools out of the image.
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+backups/
+media/
+staticfiles/
+*.sqlite3
+*.dump
+*.sql
+__pycache__/
+*.pyc
+.ruff_cache/
+scripts/

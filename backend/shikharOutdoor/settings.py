@@ -80,14 +80,16 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "shikharOutdoor.wsgi.application"
 
-# Database: SQLite locally, PostgreSQL in production via DATABASE_URL
-# (Render Postgres, Neon, Supabase, etc. all give you a postgresql:// URL).
+# Database: PostgreSQL only, everywhere (your computer, tests and live), via DATABASE_URL.
+# Local:  postgresql://shikhar:PASSWORD@127.0.0.1:5432/shikhar
+# Live:   the postgresql:// URL from the database host (Neon, Render, Supabase, ...).
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
-if DATABASE_URL:
-    DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=600, conn_health_checks=True)}
-else:
-    # No DATABASE_URL (or an empty one in .env): use a local SQLite file.
-    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
+if not DATABASE_URL.startswith(("postgres://", "postgresql://")):
+    raise ImproperlyConfigured(
+        "Set DATABASE_URL to a PostgreSQL address (postgresql://user:PASSWORD@host:5432/name). "
+        "See backend/.env.example."
+    )
+DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=600, conn_health_checks=True)}
 
 # Argon2 for every new password. PBKDF2 stays only to read older hashes, which
 # Django upgrades to Argon2 the next time that person signs in.
@@ -116,12 +118,12 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # Media (product photos, look photos, blog covers, home slider).
-# Where uploads live, in order of preference:
-#   R2_* set           -> Cloudflare R2 (best for many photos)
-#   otherwise, live    -> the database (shop/storage.py); Render's disk is wiped on restart
-#   otherwise, DEBUG   -> ./media on this computer
-# MEDIA_STORAGE=db|files overrides the choice.
-MEDIA_STORAGE = os.getenv("MEDIA_STORAGE", "").strip() or ("files" if DEBUG else "db")
+# Where uploads live:
+#   R2_* set   -> Cloudflare R2 (best for many photos)
+#   otherwise  -> the PostgreSQL database (shop/storage.py), locally and live alike,
+#                 so nothing depends on files on one computer or on Render's wiped disk.
+# MEDIA_STORAGE=files keeps them in ./media instead (not recommended).
+MEDIA_STORAGE = os.getenv("MEDIA_STORAGE", "").strip() or "db"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
@@ -245,8 +247,8 @@ if not DEBUG:
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "True").lower() == "true"
-    SESSION_COOKIE_SECURE = True
-    CSRF_COOKIE_SECURE = True
+    # Only Docker on this computer (plain http://localhost) turns this off.
+    SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = os.getenv("SECURE_COOKIES", "True").lower() == "true"
     SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", str(60 * 60 * 24 * 365)))
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = os.getenv("SECURE_HSTS_PRELOAD", "False").lower() == "true"

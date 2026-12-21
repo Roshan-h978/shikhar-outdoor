@@ -424,7 +424,7 @@ class Throttling(TestCase):
         code = ("import django; from django.conf import settings; django.setup();"
                 "print(settings.REST_FRAMEWORK['NUM_PROXIES'])")
         full_env = {**os.environ, "DJANGO_SETTINGS_MODULE": "shikharOutdoor.settings", "SECRET_KEY": "x" * 60,
-                    "NUM_PROXIES": "", "DATABASE_URL": "sqlite://:memory:", **env}
+                    "NUM_PROXIES": "", "DATABASE_URL": "postgresql://u:p@127.0.0.1:5432/unused", **env}
         out = subprocess.run([sys.executable, "-c", code], env=full_env, capture_output=True, text=True,
                              cwd=Path(settings.BASE_DIR), check=True)
         return out.stdout.strip()
@@ -1969,3 +1969,30 @@ class QueryCountTests(ShopTestCase):
         with CaptureQueriesContext(connection) as many:
             APIClient().get("/api/products/")
         self.assertEqual(len(few), len(many))
+
+
+class HealthAndDatabase(TestCase):
+    def test_health_reports_database_ok(self):
+        r = self.client.get("/api/health/")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), {"status": "ok", "database": "ok"})
+
+    def test_health_fails_when_database_is_down(self):
+        from django.db import OperationalError
+        with mock.patch("shop.views.connection.cursor", side_effect=OperationalError("down")):
+            r = self.client.get("/api/health/")
+        self.assertEqual(r.status_code, 503)
+        self.assertEqual(r.json()["database"], "unreachable")
+
+    def test_runs_on_postgresql(self):
+        self.assertEqual(settings.DATABASES["default"]["ENGINE"], "django.db.backends.postgresql")
+
+    def test_refuses_to_start_without_postgresql(self):
+        code = "import django; django.setup()"
+        for url in ("", "sqlite:///db.sqlite3"):
+            env = {**os.environ, "DJANGO_SETTINGS_MODULE": "shikharOutdoor.settings", "SECRET_KEY": "x" * 60,
+                   "DATABASE_URL": url}
+            out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True,
+                                 cwd=Path(settings.BASE_DIR))
+            self.assertNotEqual(out.returncode, 0, url)
+            self.assertIn("PostgreSQL", out.stderr)
