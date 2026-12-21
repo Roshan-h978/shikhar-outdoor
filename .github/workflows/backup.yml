@@ -41,6 +41,7 @@ jobs:
           sudo apt-get install -y -qq postgresql-client-18
 
       - name: Dump, check and encrypt
+        id: dump
         run: |
           set -euo pipefail
           umask 077
@@ -52,11 +53,11 @@ jobs:
           printf '%s' "$PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
             --symmetric --cipher-algo AES256 --output "$name.dump.gpg" "$name.dump"
           shred -u "$name.dump"
-          echo "NAME=$name" >> "$GITHUB_ENV"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.NAME }}
-          path: ${{ env.NAME }}.dump.gpg
+          name: ${{ steps.dump.outputs.name }}
+          path: ${{ steps.dump.outputs.name }}.dump.gpg
           retention-days: 30
           if-no-files-found: error
