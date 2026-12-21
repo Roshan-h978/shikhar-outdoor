@@ -15,10 +15,11 @@ from django.contrib import admin
 from django.contrib.admin.sites import AdminSite
 from django.contrib.auth.hashers import check_password
 from django.contrib.messages.storage.fallback import FallbackStorage
-from django.core.cache import cache
+from django.core.cache import cache, caches
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
-from django.test import RequestFactory, TestCase, override_settings
+from django.test import RequestFactory, override_settings
+from django.test import TestCase as DjangoTestCase
 from google.auth.exceptions import GoogleAuthError, TransportError
 from PIL import Image
 from rest_framework.settings import api_settings
@@ -34,6 +35,15 @@ from .models import (
     ProductImage, Review, Section, SupportMessage, SupportThread, UserProfile,
 )
 from .views import MAX_OPEN_ORDERS, REVIEW_LIST_CAP
+
+
+class TestCase(DjangoTestCase):
+    """Every test starts with empty in-memory flood counters (shop/throttles.py),
+    as the database cache already does through each test's rollback."""
+
+    def _pre_setup(self):
+        super()._pre_setup()
+        caches["throttle"].clear()
 
 PASSWORD = "Tr3k!mountain99"
 NEW_PASSWORD = "N3w!summit-route77"
@@ -1996,3 +2006,37 @@ class HealthAndDatabase(TestCase):
                                  cwd=Path(settings.BASE_DIR))
             self.assertNotEqual(out.returncode, 0, url)
             self.assertIn("PostgreSQL", out.stderr)
+
+
+class FastRateLimits(TestCase):
+    """Flood limits are counted in memory; account limits stay in the database."""
+
+    def test_public_read_does_not_touch_the_cache_table(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        with CaptureQueriesContext(connection) as q:
+            r = self.client.get("/api/blog/")
+        self.assertEqual(r.status_code, 200)
+        cache_queries = [x["sql"] for x in q if "shikhar_cache" in x["sql"]]
+        self.assertEqual(cache_queries, [])
+        self.assertLessEqual(len(q), 3)
+
+    def test_flood_limit_still_blocks(self):
+        from .throttles import AnonFloodThrottle
+        with mock.patch.dict(AnonFloodThrottle.THROTTLE_RATES, {"anon": "3/minute"}):
+            codes = [self.client.get("/api/blog/").status_code for _ in range(4)]
+        self.assertEqual(codes, [200, 200, 200, 429])
+
+    def test_account_limits_stay_in_the_database_cache(self):
+        from .throttles import AnonFloodThrottle, UserFloodThrottle
+        # Sign-in, sign-up, 2-step, checkout limits and lockouts use the default cache.
+        self.assertIs(ScopedRateThrottle.cache, cache)
+        self.assertIs(security.cache, cache)
+        self.assertIn("DatabaseCache", settings.CACHES["default"]["BACKEND"])
+        self.assertIs(AnonFloodThrottle.cache, caches["throttle"])
+        self.assertIs(UserFloodThrottle.cache, caches["throttle"])
+
+    def test_server_runs_one_process_so_counters_are_shared(self):
+        backend = Path(settings.BASE_DIR)
+        self.assertIn("--workers 1 ", (backend.parent / "render.yaml").read_text(encoding="utf-8"))
+        self.assertIn('"--workers", "1"', (backend / "Dockerfile").read_text(encoding="utf-8"))

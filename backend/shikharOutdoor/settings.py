@@ -207,7 +207,14 @@ CACHES = {
         "LOCATION": "shikhar_cache",
         # The default of 300 would let a burst of new IPs evict live throttle counts.
         "OPTIONS": {"MAX_ENTRIES": 100000},
-    }
+    },
+    # General flood limits only (shop/throttles.py): memory is instant, while the
+    # database cache costs about 6 queries per counter on every request.
+    "throttle": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "shikhar-throttle",
+        "OPTIONS": {"MAX_ENTRIES": 50000},
+    },
 }
 
 # How many proxies sit in front of the app. The client IP used for throttling is the
@@ -221,8 +228,9 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticatedOrReadOnly",),
     # ScopedRateThrottle only acts on views that set throttle_scope.
     "DEFAULT_THROTTLE_CLASSES": (
-        "rest_framework.throttling.AnonRateThrottle",
-        "rest_framework.throttling.UserRateThrottle",
+        "shop.throttles.AnonFloodThrottle",   # in memory
+        "shop.throttles.UserFloodThrottle",   # in memory
+        # Account-guarding limits stay in the database cache.
         "rest_framework.throttling.ScopedRateThrottle",
     ),
     "DEFAULT_THROTTLE_RATES": {
