@@ -2040,3 +2040,140 @@ class FastRateLimits(TestCase):
         backend = Path(settings.BASE_DIR)
         self.assertIn("--workers 1 ", (backend.parent / "render.yaml").read_text(encoding="utf-8"))
         self.assertIn('"--workers", "1"', (backend / "Dockerfile").read_text(encoding="utf-8"))
+
+
+
+class EveryEndpointChecksPermissions(ShopTestCase):
+    """Walks every API route, so a new endpoint is denied unless it is listed here on purpose."""
+
+    # Anyone may send these (sign-in, sign-up, password reset, guest support chat).
+    PUBLIC_WRITE = {"token/refresh/", "register/", "login/", "logout/", "google-login/", "password-reset/",
+                    "password-reset/confirm/", "login/mfa/", "support/", "support/thread/"}
+    # Anyone may read these (the shop catalogue).
+    PUBLIC_READ = {"health/", "taxonomy/", "products/", "products/1/", "products/1/reviews/", "hero-images/",
+                   "blog/", "blog/x/", "looks/"}
+    # A signed-in customer may change their own things only.
+    CUSTOMER_WRITE = {"profile/", "profile/extended/", "change-password/", "cart/", "cart/items/", "orders/",
+                      "products/1/reviews/"}
+    WRITES = ("post", "put", "patch", "delete")
+
+    def routes(self):
+        from . import urls as shop_urls
+        for p in shop_urls.urlpatterns:
+            yield str(p.pattern).replace("<int:pk>", "1").replace("<slug:slug>", "x")
+
+    def setUp(self):
+        super().setUp()
+        rates = {k: "100000/minute" for k in api_settings.DEFAULT_THROTTLE_RATES}
+        patcher = mock.patch.dict(ScopedRateThrottle.THROTTLE_RATES, rates)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def call(self, client, method, route):
+        return getattr(client, method)("/api/" + route, {}, format="json").status_code
+
+    def test_anonymous_visitors_cannot_change_anything_protected(self):
+        anon = APIClient()
+        for route in self.routes():
+            if route in self.PUBLIC_WRITE:
+                continue
+            for m in self.WRITES:
+                self.assertIn(self.call(anon, m, route), (401, 405), f"{m.upper()} {route}")
+
+    def test_anonymous_visitors_cannot_read_private_data(self):
+        anon = APIClient()
+        for route in self.routes():
+            if route not in self.PUBLIC_READ:
+                self.assertIn(self.call(anon, "get", route), (401, 405), f"GET {route}")
+
+    def test_customers_cannot_use_admin_endpoints(self):
+        alice = self.client_for(self.alice)
+        for route in self.routes():
+            if route in self.PUBLIC_WRITE or route in self.CUSTOMER_WRITE:
+                continue
+            for m in self.WRITES:
+                self.assertIn(self.call(alice, m, route), (403, 405), f"customer {m.upper()} {route}")
+            if route not in self.PUBLIC_READ and route not in self.CUSTOMER_WRITE:
+                self.assertIn(self.call(alice, "get", route), (403, 405), f"customer GET {route}")
+
+    def test_health_only_answers_reads(self):
+        for m in self.WRITES:
+            self.assertEqual(self.call(APIClient(), m, "health/"), 405, m)
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class PasswordReset(ShopTestCase):
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.dict(ScopedRateThrottle.THROTTLE_RATES,
+                                  {"password_reset": "100000/minute", "password_reset_confirm": "100000/minute"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def ask(self, email):
+        return APIClient().post("/api/password-reset/", {"email": email}, format="json")
+
+    def link_parts(self):
+        from django.core import mail
+        import re
+        body = mail.outbox[-1].body
+        uid, token = re.search(r"reset-password\?uid=([\w-]+)&token=([\w-]+)", body).groups()
+        return uid, token
+
+    def confirm(self, uid, token, pw="Fresh!summit-trail42"):
+        return APIClient().post("/api/password-reset/confirm/", {"uid": uid, "token": token, "new_password": pw}, format="json")
+
+    def test_same_answer_for_known_and_unknown_emails(self):
+        from django.core import mail
+        known, unknown = self.ask(self.alice.email), self.ask("nobody@example.test")
+        self.assertEqual((known.status_code, unknown.status_code), (200, 200))
+        self.assertEqual(known.json(), unknown.json())
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.alice.email])
+
+    def test_reset_sets_password_signs_out_everywhere_and_link_works_once(self):
+        old_refresh = APIClient().post("/api/login/", {"username": self.alice.email, "password": PASSWORD},
+                                       format="json").json()["refresh"]
+        self.ask(self.alice.email)
+        uid, token = self.link_parts()
+        self.assertEqual(self.confirm(uid, token).status_code, 200)
+        self.alice.refresh_from_db()
+        self.assertTrue(self.alice.check_password("Fresh!summit-trail42"))
+        refreshed = APIClient().post("/api/token/refresh/", {"refresh": old_refresh}, format="json")
+        self.assertEqual(refreshed.status_code, 401)
+        self.assertEqual(self.confirm(uid, token, "Another!ridge-walk77").status_code, 400)
+
+    def test_bad_tokens_weak_passwords_and_admins_are_refused(self):
+        self.ask(self.alice.email)
+        uid, token = self.link_parts()
+        self.assertEqual(self.confirm(uid, token[:-2] + "zz").status_code, 400)
+        self.assertEqual(self.confirm("not-base64!", token).status_code, 400)
+        weak = self.confirm(uid, token, "password")
+        self.assertEqual(weak.status_code, 400)
+        self.assertIn("new_password", weak.json())
+        from django.core import mail
+        sent = len(mail.outbox)
+        self.ask(self.admin_user.email)
+        self.assertEqual(len(mail.outbox), sent)  # admins sign in with Google only
+
+    def test_one_address_gets_at_most_three_emails_an_hour(self):
+        from django.core import mail
+        for _ in range(5):
+            self.assertEqual(self.ask(self.alice.email).status_code, 200)
+        self.assertEqual(len(mail.outbox), 3)
+
+    def test_ip_limit_applies(self):
+        with mock.patch.dict(ScopedRateThrottle.THROTTLE_RATES, {"password_reset": "2/hour"}):
+            codes = [self.ask("x%d@example.test" % i).status_code for i in range(3)]
+        self.assertEqual(codes, [200, 200, 429])
+
+
+class NullBytes(TestCase):
+    def test_nul_in_query_or_path_is_a_clean_400(self):
+        for url in ("/api/products/?category=%00", "/api/products/?section=a%00b", "/api/products/?q=%00",
+                    "/api/products/?%00=1", "/api/blog/a%00b/"):
+            self.assertEqual(self.client.get(url).status_code, 400, url)
+
+    def test_nul_in_body_text_is_refused(self):
+        r = APIClient().post("/api/login/", {"username": "a\x00b", "password": "x"}, format="json")
+        self.assertEqual(r.status_code, 400)

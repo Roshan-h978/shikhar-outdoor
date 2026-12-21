@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views
+from . import password_reset, views
 
 urlpatterns = [
     # Auth
@@ -12,6 +12,8 @@ urlpatterns = [
     path("profile/",         views.ProfileView.as_view()),
     path("profile/extended/", views.UserProfileView.as_view()),
     path("change-password/", views.ChangePasswordView.as_view()),
+    path("password-reset/",          password_reset.PasswordResetRequestView.as_view()),
+    path("password-reset/confirm/",  password_reset.PasswordResetConfirmView.as_view()),
 
     # Two-step sign-in (authenticator app)
     path("login/mfa/",          views.MfaVerifyView.as_view()),

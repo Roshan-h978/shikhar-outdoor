@@ -52,6 +52,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "shop.middleware.RejectNullBytesMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -59,6 +60,8 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
+    "shop.middleware.PermissionsPolicyMiddleware",
 ]
 
 ROOT_URLCONF = "shikharOutdoor.urls"
@@ -245,6 +248,8 @@ REST_FRAMEWORK = {
         "checkout": "10/hour",
         "support_send": "30/hour",
         "support_read": "30/minute",
+        "password_reset": "5/hour",           # per IP; plus 3 emails an hour per address
+        "password_reset_confirm": "10/hour",  # per IP
     },
     "NUM_PROXIES": NUM_PROXIES,
 }
@@ -272,3 +277,44 @@ LOGGING = {
     # Audit events always reach the console (Render keeps these logs) as well as the database.
     "loggers": {"shop.audit": {"handlers": ["console"], "level": "INFO", "propagate": False}},
 }
+
+
+# ── Content-Security-Policy for everything this server sends ──────────────
+# The API returns JSON and the hidden Django admin uses only its own files, so
+# nothing from other sites may load. (The shop website has its own policy in
+# frontend/vercel.json and frontend/nginx.conf.)
+from django.utils.csp import CSP  # noqa: E402
+
+SECURE_CSP = {
+    "default-src": [CSP.SELF],
+    "script-src": [CSP.SELF],
+    "style-src": [CSP.SELF, CSP.UNSAFE_INLINE],  # Django admin widgets set inline styles
+    "img-src": [CSP.SELF, "data:"],
+    "object-src": [CSP.NONE],
+    "base-uri": [CSP.SELF],
+    "form-action": [CSP.SELF],
+    "frame-ancestors": [CSP.NONE],
+}
+
+
+# ── Password reset email ──────────────────────────────────────────────────
+# Where reset links point (the shop website).
+FRONTEND_URL = os.getenv("FRONTEND_URL", "https://shikharoutdoor.vercel.app").strip().rstrip("/")
+PASSWORD_RESET_TIMEOUT = 60 * 60  # links work for 1 hour, once
+
+# Email goes out through any SMTP server, e.g. Gmail with an app password:
+#   EMAIL_HOST=smtp.gmail.com  EMAIL_HOST_USER=shop@gmail.com  EMAIL_HOST_PASSWORD=<app password>
+# Without EMAIL_HOST, emails are only printed to the server log.
+EMAIL_HOST = os.getenv("EMAIL_HOST", "").strip()
+if EMAIL_HOST:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+    EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "").strip()
+    EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+    EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True").lower() == "true"
+    EMAIL_TIMEOUT = 15
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "").strip() or (
+    f"Shikhar Outdoor <{os.getenv('EMAIL_HOST_USER', '').strip()}>" if os.getenv("EMAIL_HOST_USER") else "Shikhar Outdoor <no-reply@localhost>"
+)

@@ -114,6 +114,7 @@ export default function Login() {
               <input id="pw" type={show ? "text" : "password"} placeholder=" " value={f.password} onChange={set("password")} autoComplete={tab === "in" ? "current-password" : "new-password"} />
               <button type="button" className="pw__toggle" onClick={() => setShow((v) => !v)} aria-pressed={show}>{show ? "Hide" : "Show"}</button>
             </Field>
+            {tab === "in" && <p className="auth__forgot"><Link className="link" to="/forgot-password">Forgot password?</Link></p>}
             {tab === "up" && (
               <div className="auth__meter" data-level={level} aria-hidden="true"><i /><i /><i /><span>{["At least 8 characters", "Too short", "Good", "Strong"][level]}</span></div>
             )}

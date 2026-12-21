@@ -53,6 +53,15 @@ export const remote = {
     if (d && d.access) { tokens.set(d.access, d.refresh); return userFromApi(d.user); }
     return remote.login(email, password);
   },
+  // Forgotten password: always answers the same, whether or not the email has an account.
+  async requestPasswordReset(email) {
+    const d = await http("password-reset/", { method: "POST", auth: false, body: { email } });
+    return d.detail;
+  },
+  async confirmPasswordReset(uid, token, newPassword) {
+    const d = await http("password-reset/confirm/", { method: "POST", auth: false, body: { uid, token, new_password: newPassword } });
+    return d.detail;
+  },
   async googleLogin(credential) {
     const d = await http("google-login/", { method: "POST", auth: false, body: { token: credential } });
     if (d.mfa_required) return { needsCode: true, mfaToken: d.mfa_token };

@@ -1,0 +1,43 @@
+# Checks the live shop every hour. A failed run means something is down,
+# and GitHub emails the repository owner about failed scheduled runs.
+name: Uptime check
+
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: API and database
+        run: |
+          # The free server may be asleep: allow time for it to wake up.
+          for i in 1 2 3; do
+            body=$(curl -sS --max-time 90 https://shikhar-api.onrender.com/api/health/ || true)
+            echo "$body"
+            echo "$body" | grep -q '"database": "ok"' && exit 0
+            sleep 20
+          done
+          echo "::error::API or database is down."
+          exit 1
+      - name: Products load
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 60 "https://shikhar-api.onrender.com/api/products/?page_size=1")
+          echo "products: $code"; [ "$code" = 200 ]
+      - name: Website
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 https://shikharoutdoor.vercel.app/)
+          echo "website: $code"; [ "$code" = 200 ]
+      - name: Certificates valid for 14 more days
+        run: |
+          for host in shikhar-api.onrender.com shikharoutdoor.vercel.app; do
+            end=$(echo | openssl s_client -servername $host -connect $host:443 2>/dev/null | openssl x509 -noout -enddate | cut -d= -f2)
+            echo "$host certificate ends $end"
+            [ $(( $(date -d "$end" +%s) - $(date +%s) )) -gt $((14*86400)) ]
+          done

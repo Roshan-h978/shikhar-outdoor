@@ -20,6 +20,7 @@ import { ROUTER } from "./lib/config";
 
 const Checkout = lazy(() => import("./pages/Checkout"));
 const Login = lazy(() => import("./pages/Login"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Account = lazy(() => import("./pages/Account"));
 const Looks = lazy(() => import("./pages/Looks"));
 const About = lazy(() => import("./pages/About"));
@@ -59,6 +60,8 @@ export default function App() {
                       <Route path="/blog/:slug" element={<BlogPost />} />
                       <Route path="/checkout" element={<Checkout />} />
                       <Route path="/login" element={<Login />} />
+                      <Route path="/forgot-password" element={<ResetPassword />} />
+                      <Route path="/reset-password" element={<ResetPassword />} />
                       <Route path="/account" element={<Account />} />
                       <Route path="/admin" element={<Admin />} />
                       <Route path="/help/:topic" element={<Help />} />

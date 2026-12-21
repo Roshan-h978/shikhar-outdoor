@@ -57,6 +57,10 @@ body:has(.auth) .ftr { display: none; }
 .auth__meter[data-level="3"] i { background: var(--ok); }
 
 .auth__err { margin: 0 0 10px; animation: shake .4s var(--ease); }
+.auth__forgot { margin: -4px 0 12px; text-align: right; font-size: var(--t-sm); }
+.auth--single { grid-template-columns: minmax(0, 1fr); }
+.auth__done { margin: 0 0 16px; line-height: 1.5; }
+a.auth__submit { text-decoration: none; justify-content: center; }
 .auth__submit {
   display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 48px; margin-top: 4px; padding: 0 6px 0 22px; border-radius: 999px;
   background: #fff; color: var(--dark); font-size: var(--t-sm); font-weight: 500; transition: transform .2s var(--ease), box-shadow .2s;

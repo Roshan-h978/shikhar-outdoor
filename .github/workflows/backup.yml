@@ -1,0 +1,62 @@
+# Daily encrypted backup of the live database (Neon).
+#
+# Needs two repository secrets (GitHub > Settings > Secrets and variables > Actions):
+#   NEON_DATABASE_URL   the Neon direct (non-pooled) connection string
+#   BACKUP_PASSPHRASE   a long passphrase; keep a copy somewhere safe, it is the only way to open a backup
+#
+# Each run keeps the backup for 30 days under Actions > this run > Artifacts.
+# Restore:
+#   gpg --decrypt shikhar-<date>.dump.gpg > shikhar.dump
+#   pg_restore --clean --if-exists --no-owner --no-privileges --dbname=<target url> shikhar.dump
+name: Database backup
+
+on:
+  schedule:
+    - cron: "30 21 * * *"   # 03:15 Nepal time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+      PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check the secrets are set
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$PASSPHRASE" ]; then
+            echo "::error::Add the NEON_DATABASE_URL and BACKUP_PASSPHRASE repository secrets."
+            exit 1
+          fi
+
+      - name: Install PostgreSQL 18 client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-18
+
+      - name: Dump, check and encrypt
+        run: |
+          set -euo pipefail
+          umask 077
+          name="shikhar-$(date -u +%Y%m%d-%H%M)"
+          /usr/lib/postgresql/18/bin/pg_dump --format=custom --no-owner --no-privileges --dbname="$DATABASE_URL" --file="$name.dump"
+          tables=$(/usr/lib/postgresql/18/bin/pg_restore --list "$name.dump" | grep -c " TABLE DATA ")
+          echo "Tables in backup: $tables"
+          [ "$tables" -ge 20 ] || { echo "::error::Backup looks incomplete ($tables tables)."; exit 1; }
+          printf '%s' "$PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --output "$name.dump.gpg" "$name.dump"
+          shred -u "$name.dump"
+          echo "NAME=$name" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ env.NAME }}.dump.gpg
+          retention-days: 30
+          if-no-files-found: error

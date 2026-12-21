@@ -25,6 +25,7 @@ from django.core.validators import validate_email
 from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.db.models import Sum
 from django.http import JsonResponse
+from django.views.decorators.http import require_safe
 from django.utils.text import slugify
 from decimal import Decimal, InvalidOperation
 
@@ -73,6 +74,7 @@ MAX_OPEN_ORDERS = 5          # undelivered orders one account may hold (orders a
 REVIEW_LIST_CAP = 100
 
 
+@require_safe  # GET and HEAD only
 def health(request):
     """Up only when the database answers too, so an outage shows on Render and the pinger."""
     try:

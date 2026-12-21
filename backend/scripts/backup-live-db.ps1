@@ -1,11 +1,13 @@
 <#
-  Back up the live shop database (Render) into your own PostgreSQL.
+  Back up the live shop database (Neon) into your own PostgreSQL.
+  (A daily encrypted backup also runs on GitHub: .github/workflows/backup.yml.)
 
   First time only (asks for your PostgreSQL 'postgres' password):
         powershell -ExecutionPolicy Bypass -File scripts\backup-live-db.ps1 -Setup
 
   Each backup:
-  1. On render.com open shikhar-db and click Copy next to "External Database URL".
+  1. On console.neon.tech open project "shikhar", click Connect, turn OFF "Connection pooling",
+     and copy the connection string.
   2. Run, from the backend folder:
         powershell -ExecutionPolicy Bypass -File scripts\backup-live-db.ps1
 
@@ -44,7 +46,7 @@ if ($Setup) {
   Write-Host "Type the password of your PostgreSQL 'postgres' user when asked (it's the one you chose when installing PostgreSQL)."
   & $psql -U postgres -h 127.0.0.1 -d postgres -c "CREATE DATABASE $BackupDbName OWNER $owner"
   if ($LASTEXITCODE -ne 0) { throw "Couldn't create it. If it already exists, you're done." }
-  Write-Host "Done. Now copy the External Database URL on render.com and run this script without -Setup." -ForegroundColor Green
+  Write-Host "Done. Now copy the Neon connection string (pooling off) and run this script without -Setup." -ForegroundColor Green
   return
 }
 
@@ -52,7 +54,7 @@ if ($Setup) {
 if ($SourceEnvVar) { $live = [Environment]::GetEnvironmentVariable($SourceEnvVar) }
 else { $live = "$(Get-Clipboard -Raw)".Trim() }
 if ($live -notmatch '^postgres(ql)?://') {
-  throw "Copy the 'External Database URL' of shikhar-db on render.com first, then run this again."
+  throw "Copy the Neon connection string (console.neon.tech > shikhar > Connect, pooling off) first, then run this again."
 }
 if (-not $SourceEnvVar) { Set-Clipboard -Value " " }  # don't leave the address on the clipboard
 # Render's internal address only works inside Render; add the public domain.
@@ -63,7 +65,7 @@ if ($live -match 'render\.com' -and $live -notmatch 'sslmode=') { $live += $(if 
 $envLine = Get-Content (Join-Path $backend ".env") | Where-Object { $_ -match '^\s*DATABASE_URL\s*=' } | Select-Object -First 1
 $local = ($envLine -replace '^\s*DATABASE_URL\s*=\s*', '').Trim()
 if ($local -notmatch '^postgres(ql)?://[^/]+/') { throw "backend\.env has no local PostgreSQL DATABASE_URL." }
-if ($local -match 'render\.com') { throw "backend\.env points at Render, not your own PostgreSQL. Refusing to overwrite it." }
+if ($local -match 'render\.com|neon\.tech') { throw "backend\.env points at the live database, not your own PostgreSQL. Refusing to overwrite it." }
 $server = $local -replace '/[^/?]+(\?.*)?$', ''
 $backupUrl = "$server/$BackupDbName"
 $adminUrl = "$server/postgres"

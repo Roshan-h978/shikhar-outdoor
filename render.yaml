@@ -29,6 +29,14 @@ services:
         sync: false   # e.g. manage-7f3k2/ — a hard-to-guess path for the Django admin
       - key: GOOGLE_CLIENT_ID
         sync: false
+      - key: FRONTEND_URL
+        value: https://shikharoutdoor.vercel.app   # where password reset links point
+      - key: EMAIL_HOST
+        value: smtp.gmail.com
+      - key: EMAIL_HOST_USER
+        sync: false   # the Gmail address that sends reset emails
+      - key: EMAIL_HOST_PASSWORD
+        sync: false   # a Gmail App password (myaccount.google.com/apppasswords), never the normal password
       - key: R2_ACCOUNT_ID
         sync: false
       - key: R2_ACCESS_KEY_ID
