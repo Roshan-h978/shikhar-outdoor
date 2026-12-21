@@ -57,9 +57,7 @@ if ($live -notmatch '^postgres(ql)?://') {
   throw "Copy the Neon connection string (console.neon.tech > shikhar > Connect, pooling off) first, then run this again."
 }
 if (-not $SourceEnvVar) { Set-Clipboard -Value " " }  # don't leave the address on the clipboard
-# Render's internal address only works inside Render; add the public domain.
-$live = [regex]::Replace($live, '@(dpg-[a-z0-9]+-a)(?=[:/])', '@$1.oregon-postgres.render.com')
-if ($live -match 'render\.com' -and $live -notmatch 'sslmode=') { $live += $(if ($live.Contains('?')) { '&' } else { '?' }) + 'sslmode=require' }
+if ($live -notmatch 'sslmode=') { $live += $(if ($live.Contains('?')) { '&' } else { '?' }) + 'sslmode=require' }  # Neon needs TLS
 
 # ---- local PostgreSQL (from backend\.env) ----
 $envLine = Get-Content (Join-Path $backend ".env") | Where-Object { $_ -match '^\s*DATABASE_URL\s*=' } | Select-Object -First 1

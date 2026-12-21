@@ -39,7 +39,6 @@ INSTALLED_APPS = [
     "rest_framework",
     "rest_framework_simplejwt",
     "rest_framework_simplejwt.token_blacklist",
-    "storages",
     "shop",
     "django.contrib.admin",
     "django.contrib.auth",
@@ -121,39 +120,17 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # Media (product photos, look photos, blog covers, home slider).
-# Where uploads live:
-#   R2_* set   -> Cloudflare R2 (best for many photos)
-#   otherwise  -> the PostgreSQL database (shop/storage.py), locally and live alike,
-#                 so nothing depends on files on one computer or on Render's wiped disk.
-# MEDIA_STORAGE=files keeps them in ./media instead (not recommended).
+# Uploads live in the PostgreSQL database (shop/storage.py), locally and live alike,
+# so nothing depends on files on one computer or on Render's wiped disk.
+# MEDIA_STORAGE=files keeps them in ./media instead (tests and experiments only).
 MEDIA_STORAGE = os.getenv("MEDIA_STORAGE", "").strip() or "db"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
-if os.getenv("R2_BUCKET"):
-    STORAGES = {
-        "default": {
-            "BACKEND": "storages.backends.s3.S3Storage",
-            "OPTIONS": {
-                "bucket_name": os.environ["R2_BUCKET"],
-                "endpoint_url": f"https://{os.environ['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com",
-                "access_key": os.environ["R2_ACCESS_KEY_ID"],
-                "secret_key": os.environ["R2_SECRET_ACCESS_KEY"],
-                "region_name": "auto",
-                "signature_version": "s3v4",
-                "custom_domain": os.getenv("R2_PUBLIC_DOMAIN") or None,  # e.g. media.shikharoutdoor.com
-                "querystring_auth": not bool(os.getenv("R2_PUBLIC_DOMAIN")),
-                "file_overwrite": False,
-                "object_parameters": {"CacheControl": "public, max-age=31536000"},
-            },
-        },
-        "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
-    }
-else:
-    STORAGES = {
-        "default": {"BACKEND": "shop.storage.DatabaseStorage" if MEDIA_STORAGE == "db" else "django.core.files.storage.FileSystemStorage"},
-        "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage" if not DEBUG else "django.contrib.staticfiles.storage.StaticFilesStorage"},
-    }
+STORAGES = {
+    "default": {"BACKEND": "shop.storage.DatabaseStorage" if MEDIA_STORAGE == "db" else "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage" if not DEBUG else "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 
 DATA_UPLOAD_MAX_MEMORY_SIZE = 12 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024

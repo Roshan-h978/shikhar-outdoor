@@ -62,7 +62,7 @@ export function orderFromApi(o) {
   };
 }
 
-export const messageFromApi = (m) => ({ id: m.id, fromAdmin: m.from_admin, text: m.text, createdAt: m.created_at });
+const messageFromApi = (m) => ({ id: m.id, fromAdmin: m.from_admin, text: m.text, createdAt: m.created_at });
 
 export const threadFromApi = (t) => ({
   id: t.id, token: t.token, name: t.name, contact: t.contact, unread: t.unread, updatedAt: t.updated_at,

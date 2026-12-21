@@ -20,7 +20,7 @@ const TIMEOUT = 20000;
 const UPLOAD_TIMEOUT = 120000;
 const LOCK_WAIT = 30000; // longer than one refresh, so a healthy tab always finishes first
 
-export class ApiError extends Error {
+class ApiError extends Error {
   constructor(message, status, data) { super(message); this.status = status; this.data = data; this.code = data?.code; }
 }
 
